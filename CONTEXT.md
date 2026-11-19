@@ -73,6 +73,10 @@ _Avoid_: Category, folder
 A Claude session attached to a **Thread**, which keeps that **Thread** up to date as it works.
 _Avoid_: Agent, chat
 
+**Connector**:
+The todos tools offered at a web address on the hosted **Instance**, so a conversation in Claude on the web, desktop or phone can read and change my todos. It has the same tools as a **Session** but no **Thread** of its own. Only the hosted **Instance** has one, because Claude's servers make every call and cannot reach a laptop.
+_Avoid_: Integration, plugin
+
 ### Tasks
 
 **Task**:

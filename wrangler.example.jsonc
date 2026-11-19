@@ -1,6 +1,7 @@
 // The hosted Instance: the API as a Worker on D1, with the built web app
 // served beside it. Copy this file to wrangler.jsonc, which git ignores, and
-// fill in your own domain, Access team, Access app and D1 database. The tests
+// fill in your own domain, Access team, Access app, D1 database, KV namespace
+// and GitHub OAuth app. The tests
 // read this file as it is, because they only need a local D1.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
@@ -18,12 +19,19 @@
 	// secret: they say who signs the tokens, not how.
 	"vars": {
 		"ACCESS_TEAM": "https://your-team.cloudflareaccess.com",
-		"ACCESS_AUD": "your-access-app-audience-tag"
+		"ACCESS_AUD": "your-access-app-audience-tag",
+		// The connector signs people in with this GitHub OAuth app, whose
+		// secret is the Worker secret GITHUB_CLIENT_SECRET, and lets in only
+		// the GitHub account with this numeric id (src/connector/connector.ts).
+		"GITHUB_CLIENT_ID": "your-github-oauth-app-client-id",
+		"GITHUB_USER_ID": "your-github-user-id",
+		"GITHUB_URL": "https://github.com",
+		"GITHUB_API_URL": "https://api.github.com"
 	},
 	"assets": {
 		"directory": "dist/web",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": ["/api/*"]
+		"run_worker_first": ["/api/*", "/mcp", "/oauth/*", "/.well-known/*"]
 	},
 	"d1_databases": [
 		{
@@ -36,6 +44,8 @@
 	// Each item with a Reminder has its own Durable Object, whose alarm goes
 	// off at the Reminder's moment (src/reminders/alarm.ts). The free plan
 	// allows only SQLite-backed ones.
+	// The connector's OAuth clients, grants and tokens.
+	"kv_namespaces": [{"binding": "OAUTH_KV", "id": "your-kv-namespace-id"}],
 	"durable_objects": {
 		"bindings": [{"name": "REMINDERS", "class_name": "ReminderAlarm"}]
 	},

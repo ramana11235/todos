@@ -278,7 +278,7 @@ async function hook(name: string): Promise<void> {
 async function mcp(): Promise<void> {
 	const threadId = process.env.TODOS_THREAD;
 	if (!threadId) throw new Error('todos mcp runs inside a Session started from Home');
-	await createMcpServer({client: new Client(apiUrl(), apiHeaders()), threadId}).connect(new StdioServerTransport());
+	await createMcpServer({client: new Client(apiUrl(), apiHeaders()), caller: {kind: 'session', thread: threadId}}).connect(new StdioServerTransport());
 }
 
 const usage = `todos            open Home

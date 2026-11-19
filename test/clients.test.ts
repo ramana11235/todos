@@ -28,6 +28,7 @@ const routesLeftOut: Record<string, string> = {
 const methodsLeftOut: Record<string, string> = {
 	send: 'Sends any one change written as a batch writes it',
 	call: 'The private method every other one sends through',
+	reach: 'How a request reaches the API, given when the Client is made',
 };
 
 // For each field the API accepts, the MCP tool input that offers it, or why
@@ -172,7 +173,7 @@ describe('the clients and the API', () => {
 		const sent: BatchRequest[] = [];
 		const client = {send: async (request: BatchRequest) => (sent.push(request), {id: 'a'})} as unknown as Client;
 		const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-		await createMcpServer({client, threadId: 'mine'}).connect(serverSide);
+		await createMcpServer({client, caller: {kind: 'session', thread: 'mine'}}).connect(serverSide);
 		const mcp = new McpClient({name: 'test', version: '0'});
 		await mcp.connect(clientSide);
 		for (const [field, offered] of Object.entries(fields)) {

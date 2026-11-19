@@ -26,7 +26,7 @@ beforeEach(async () => {
 	await client.create('Move house');
 
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-	await createMcpServer({client, threadId: mine}).connect(serverSide);
+	await createMcpServer({client, caller: {kind: 'session', thread: mine}}).connect(serverSide);
 	mcp = new McpClient({name: 'test', version: '0'});
 	await mcp.connect(clientSide);
 });
@@ -381,5 +381,62 @@ describe('the MCP server', () => {
 		await client.edit(mine, {nextStep: 'Do it my way'});
 		const {body} = await call('get_thread');
 		expect(body).toMatchObject({editedByUserSinceYourLastUpdate: true, nextStep: 'Do it my way'});
+	});
+});
+
+describe('the MCP server for a conversation in Claude', () => {
+	// A conversation reaching todos through the connector, with no Thread of its own.
+	let conversation: McpClient;
+	const ask = async (name: string, args: Record<string, unknown> = {}) => {
+		const result: any = await conversation.callTool({name, arguments: args});
+		const body = result.content[0].text;
+		return {isError: Boolean(result.isError), body: result.isError && !body.startsWith('{') ? body : JSON.parse(body)};
+	};
+
+	beforeEach(async () => {
+		const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+		await createMcpServer({client, caller: {kind: 'connector'}}).connect(serverSide);
+		conversation = new McpClient({name: 'test', version: '0'});
+		await conversation.connect(clientSide);
+	});
+
+	afterEach(() => conversation.close());
+
+	it('says it has no Thread of its own and leaves out what is only for a Session', () => {
+		const instructions = conversation.getInstructions()!;
+		expect(instructions).toContain('it has no Thread of its own');
+		expect(instructions).toContain('If several fit, or none, ask');
+		expect(instructions).not.toContain('update your Thread with update_thread');
+		expect(instructions).not.toContain('When the user says "pick up" the Thread');
+	});
+
+	it('offers the same tools as a Session', async () => {
+		const [ours, theirs] = await Promise.all([conversation.listTools(), mcp.listTools()]);
+		expect(ours.tools.map(tool => tool.name)).toEqual(theirs.tools.map(tool => tool.name));
+	});
+
+	it('puts a Task with no Thread named in the Inbox', async () => {
+		expect((await ask('add_task', {title: 'Buy milk'})).isError).toBe(false);
+		const [task] = (await ask('find_tasks', {query: 'milk'})).body;
+		expect(task).toMatchObject({title: 'Buy milk', list: 'inbox', thread: null});
+	});
+
+	it('puts a Thread with no parent named at the top level', async () => {
+		const {body} = await ask('create_thread', {title: 'Plan the trip'});
+		expect((await client.thread(body.id)).parentId).toBeNull();
+	});
+
+	it('asks for a Thread by its id where a Session would use its own', async () => {
+		for (const [name, args] of [['get_thread', {}], ['update_thread', {next_step: 'Book the flights'}]] as const) {
+			const {isError, body} = await ask(name, args);
+			expect(isError).toBe(true);
+			expect(body).toContain('Name the Thread by its id');
+		}
+		expect((await ask('get_thread', {thread: sibling})).body.title).toBe('Build the TUI');
+	});
+
+	it('changes a named Thread as if I did it', async () => {
+		await ask('update_thread', {thread: sibling, next_step: 'Draw the panels'});
+		expect((await client.thread(sibling)).nextStep).toBe('Draw the panels');
 	});
 });

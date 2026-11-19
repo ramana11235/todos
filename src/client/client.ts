@@ -29,11 +29,15 @@ export type ApiHealth = {build?: string | null; home?: string | null; pid?: numb
 export class Client {
 	// `headers` go with every request, such as the hosted Instance's Access
 	// service token. A request that gets no answer within `timeoutMs` fails, so
-	// a Session never stalls on a todos that cannot be reached.
+	// a Session never stalls on a todos that cannot be reached. `reach` is how a
+	// request reaches the API: over the network, or straight to the API's own
+	// handler when the client runs beside it. Workers refuse fetch called as a
+	// method, so it is called as a plain function.
 	constructor(
 		private readonly baseUrl: string,
 		private readonly headers: Record<string, string> = {},
 		private readonly timeoutMs = 2000,
+		private readonly reach: typeof fetch = (url, init) => fetch(url, init),
 	) {}
 
 	async isUp(): Promise<boolean> {
@@ -137,7 +141,7 @@ export class Client {
 		this.call('PUT', '/api/thoughts', {text, version});
 
 	private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-		const response = await fetch(this.baseUrl + path, {
+		const response = await this.reach(this.baseUrl + path, {
 			method,
 			// The API takes changes only in JSON, even with no body, so every
 			// request that is not a GET says so.

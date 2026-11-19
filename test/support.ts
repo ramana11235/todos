@@ -32,6 +32,12 @@ export async function makeStorage(path = ':memory:'): Promise<Storage> {
 	if (process.env.TODOS_TEST_STORAGE !== 'd1') return new SqliteStorage(path);
 	proxy ??= await getPlatformProxy({configPath: 'wrangler.example.jsonc', persist: false, remoteBindings: false});
 	const d1 = proxy.env.DB;
+	await emptyD1(d1);
+	return new D1Storage(d1);
+}
+
+// Gives a local D1 every table, empty.
+export async function emptyD1(d1: D1Database & {batch(statements: unknown[]): Promise<unknown>}): Promise<void> {
 	const tables = ['areas', 'changes', 'projects', 'prompts', 'push_devices', 'settings', 'tasks', 'threads', 'thoughts'];
 	// shortcut: splits migrations on semicolons at line ends, which holds while
 	// no migration has one inside a string.
@@ -39,7 +45,6 @@ export async function makeStorage(path = ':memory:'): Promise<Storage> {
 		.map(sql => sql.replace(/^\s*--.*$/gm, '').trim())
 		.filter(Boolean);
 	await d1.batch(statements.map(sql => d1.prepare(sql)));
-	return new D1Storage(d1);
 }
 
 // A real API on a temporary SQLite file, for tests that go through the Client.

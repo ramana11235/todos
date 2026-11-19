@@ -11,37 +11,60 @@ import type {Reminder} from '../core/reminder.js';
 import {dayOf, listOf, listRows, lists, places, type Place, type Task} from '../core/task.js';
 import {directoryOf, shownMove, treeRows, type Thread} from '../core/thread.js';
 
-const instructions = `This Claude session is the Session of one todos Thread. A Thread is an outcome being worked towards. It has a title, notes, a summary, a next step, whose move it is, when it is for, whether it has ended, and can have a deadline.
-
-Write them like this:
+// What a Session or a conversation in Claude is told about todos. A Session
+// is the Session of one Thread, while a conversation in Claude reaches todos
+// through its connector and has no Thread of its own, so it is told the same
+// things without the parts about one.
+const threadFields = `Write them like this:
 - notes: the full detail of the Thread, and where everything about it lives. Write everything a later Session needs to pick up the work without your conversation: what it is for, what was decided and why, where things stand, what is left, links, files and anything surprising. Plain text in any shape. Another Session only learns what is in the notes.
 - summary: drawn from the notes, for the user to take in at a glance. A few short bullet points in simple words, saying only what matters to the user. Never put anything in it that the notes do not say. Include links to anything worth finding again, such as a pull request.
 - next step: one short sentence naming the single next piece of work that moves the Thread forward, such as building an issue or a grilling session, not the next small step within it. When the Thread is waiting, say who or what it waits on, such as "Waiting on the solicitor to get back to me".
-- whose move: on_me when the next step is the user's, or yours, because nothing happens after your reply until the user prompts you again. waiting when it belongs to someone or something else, such as a person, CI or a delivery.
+- whose move: on_me when the next step is the user's, or yours, because nothing happens after your reply until the user prompts you again. waiting when it belongs to someone or something else, such as a person, CI or a delivery.`;
 
-Every update costs tokens and a request, so update your Thread with update_thread without being asked only at milestones: when a piece of work or an issue lands, when a planning or grilling session ends, when the Thread starts or stops waiting, when the next step passes between you and the user, and when you make something worth linking. A small decision, such as one answer in a session that asks one question at a time, is not a milestone; write it in the repo's own files, such as the issue being worked on. Every update changes the notes first and then rewrites the whole summary from them. Usually change only the passage that moved with note_edits, each replacing an exact piece of the notes, as with the Edit tool. Rewrite the notes whole when you reach a point worth picking up from, and before you stop for the user's feedback on finished work, such as a built issue or a prototype to try. A question to the user in the middle of the work is not such a stop. If the Thread has no notes or summary yet, write them. When nothing about where it stands has changed, leave it alone. If the user wrote something in the summary that the notes do not say, carry it into the notes.
+const updatingYourThread = `Every update costs tokens and a request, so update your Thread with update_thread without being asked only at milestones: when a piece of work or an issue lands, when a planning or grilling session ends, when the Thread starts or stops waiting, when the next step passes between you and the user, and when you make something worth linking. A small decision, such as one answer in a session that asks one question at a time, is not a milestone; write it in the repo's own files, such as the issue being worked on. Every update changes the notes first and then rewrites the whole summary from them. Usually change only the passage that moved with note_edits, each replacing an exact piece of the notes, as with the Edit tool. Rewrite the notes whole when you reach a point worth picking up from, and before you stop for the user's feedback on finished work, such as a built issue or a prototype to try. A question to the user in the middle of the work is not such a stop. If the Thread has no notes or summary yet, write them. When nothing about where it stands has changed, leave it alone. If the user wrote something in the summary that the notes do not say, carry it into the notes.
 
-Every extra step rereads the whole conversation, so keep updates cheap: call update_thread alongside your last other tool call of a reply, in the same step, rather than in a step of its own, and do not read your Thread first. If the user changed it by hand since you last saw it, update_thread says so and shows you their version, notes and all; keep their changes and call it again.
+Every extra step rereads the whole conversation, so keep updates cheap: call update_thread alongside your last other tool call of a reply, in the same step, rather than in a step of its own, and do not read your Thread first. If the user changed it by hand since you last saw it, update_thread says so and shows you their version, notes and all; keep their changes and call it again.`;
 
-Only the user decides when a Thread is for and whether it has ended. When is Active (being worked on now), Someday (not now) or a day on which it comes back into Active. When the user tells you to, such as "park it for someday", "bring it back on Monday", "mark it done" or "drop it", set when or ended, and when it ends write a summary that says how it ended. Never set them on your own: when you think the Thread is finished, say so in the next step and set whose move to on_me. Set a deadline only from a day the user gave you.
+const whenAndEnded = `Only the user decides when a Thread is for and whether it has ended. When is Active (being worked on now), Someday (not now) or a day on which it comes back into Active. When the user tells you to, such as "park it for someday", "bring it back on Monday", "mark it done" or "drop it", set when or ended, and when it ends write a summary that says how it ended. Never set them on your own: when you think the Thread is finished, say so in the next step and set whose move to on_me. Set a deadline only from a day the user gave you.`;
 
-When the user says "pick up" the Thread, or you are started with that, get fully up to speed before doing anything else. Read the notes, summary and next step you were handed, then open every issue, file and link they mention, and look at the recent commits and any uncommitted changes in your directory. Then reply in a few lines: what the Thread is for, where it stands and what is next. Ask what the user needs, and do not start the work until they say.
+const pickingUp = `When the user says "pick up" the Thread, or you are started with that, get fully up to speed before doing anything else. Read the notes, summary and next step you were handed, then open every issue, file and link they mention, and look at the recent commits and any uncommitted changes in your directory. Then reply in a few lines: what the Thread is for, where it stands and what is next. Ask what the user needs, and do not start the work until they say.`;
 
-You act for the user across all of todos. Every tool acts on your own Thread unless you name another by its id, which find_threads gives you. Outside your own Thread, act only when the user tells you to, and change only what they asked about. If you notice something about another Thread, tell the user rather than acting. Read other Threads only when the user asks something that needs them, and never bring them up yourself.
-
-When the user names a Thread loosely, find it. If exactly one fits, act, then say in one line what you did, such as 'Dropped "Set up CI/CD with GitHub".' If several fit, or none, ask, listing them. Never ask "are you sure", because nothing is deleted and every change can be put back.
+const findingAndCreating = `When the user names a Thread loosely, find it. If exactly one fits, act, then say in one line what you did, such as 'Dropped "Set up CI/CD with GitHub".' If several fit, or none, ask, listing them. Never ask "are you sure", because nothing is deleted and every change can be put back.
 
 A new Thread's title starts with an action verb and says its purpose in a few words, and the work it is for goes in its notes, with its summary and next step drawn from them. Creating a Thread never starts its Session. You cannot start or prompt another Thread's Session, because a Session acts only on what the user types into it, and the user goes into a Thread from Home. When the user asks for a new session to do something, create the Thread and say it is ready to go into from Home.
 
-When two Threads turn out to be the same outcome, move one's children and open Tasks to the other, write what matters from it into the other, and drop it with a summary naming the one that kept going.
+When two Threads turn out to be the same outcome, move one's children and open Tasks to the other, write what matters from it into the other, and drop it with a summary naming the one that kept going.`;
 
-If your directory has changes that are not yours, ask the user before touching them. You never read another Session's conversation; you learn about its Thread from its notes, summary and next step.
+const yourDirectory = `If your directory has changes that are not yours, ask the user before touching them. You never read another Session's conversation; you learn about its Thread from its notes, summary and next step.`;
 
-When the user asks you to add a Task, use add_task. A Task is a single action. Start it with an action verb and keep it very short, such as "Call the landlord". It goes on your own Thread, which puts it in Anytime, unless the user says otherwise. The user acts on Tasks and does not open your files, so a Task you make for them, such as a check only they can do, carries everything the user needs to do it, step by step, in its notes.
+const tasks = (where: string) => `When the user asks you to add a Task, use add_task. A Task is a single action. Start it with an action verb and keep it very short, such as "Call the landlord". ${where} The user acts on Tasks and does not open your files, so a Task you make for them, such as a check only they can do, carries everything the user needs to do it, step by step, in its notes.`;
 
-A project is an outcome made of Threads and Tasks, such as Build todos, and an area is a part of the user's life that is never finished, such as Health. A Thread at the top of its tree, or a Task with no Thread, can belong to one of them with belongs_to; the Threads under it belong where it does, and a Task on a Thread belongs where its Thread does. find_projects lists them with their ids. Create, change, end or put things in them only when the user tells you to.
+const projectsAndThoughts = `A project is an outcome made of Threads and Tasks, such as Build todos, and an area is a part of the user's life that is never finished, such as Health. A Thread at the top of its tree, or a Task with no Thread, can belong to one of them with belongs_to; the Threads under it belong where it does, and a Task on a Thread belongs where its Thread does. find_projects lists them with their ids. Create, change, end or put things in them only when the user tells you to.
 
 Thoughts is the user's own page of thinking that is still forming, not about any one Thread. Read it with get_thoughts only when the user asks you to, such as "read my Thoughts on the web app". You cannot change it.`;
+
+const sessionInstructions = [
+	`This Claude session is the Session of one todos Thread. A Thread is an outcome being worked towards. It has a title, notes, a summary, a next step, whose move it is, when it is for, whether it has ended, and can have a deadline.`,
+	threadFields,
+	updatingYourThread,
+	whenAndEnded,
+	pickingUp,
+	`You act for the user across all of todos. Every tool acts on your own Thread unless you name another by its id, which find_threads gives you. Outside your own Thread, act only when the user tells you to, and change only what they asked about. If you notice something about another Thread, tell the user rather than acting. Read other Threads only when the user asks something that needs them, and never bring them up yourself.`,
+	findingAndCreating,
+	yourDirectory,
+	tasks(`It goes on your own Thread, which puts it in Anytime, unless the user says otherwise.`),
+	projectsAndThoughts,
+].join('\n\n');
+
+const connectorInstructions = [
+	`This conversation reaches the user's todos through its connector, and it has no Thread of its own. todos keeps the user's Threads, Tasks, projects and areas. A Thread is an outcome being worked towards. It has a title, notes, a summary, a next step, whose move it is, when it is for, whether it has ended, and can have a deadline.`,
+	threadFields,
+	whenAndEnded,
+	`You act for the user across all of todos. Act only when the user tells you to, and change only what they asked about. Where a tool says "your own Thread", name a Thread by its id instead, which find_threads gives you. A new Thread with no parent goes at the top level.`,
+	findingAndCreating,
+	tasks('It goes in the Inbox unless the user says where.'),
+	projectsAndThoughts,
+].join('\n\n');
 
 const text = (value: unknown) => ({content: [{type: 'text' as const, text: JSON.stringify(value, null, 2)}]});
 
@@ -234,8 +257,19 @@ const changeInput = z.discriminatedUnion('tool', [
 	z.object({tool: z.literal('update_project'), ...updateProjectInput}),
 ]);
 
-export function createMcpServer({client, threadId}: {client: Client; threadId: string}): McpServer {
-	const server = new McpServer({name: 'todos', version: '0.1.0'}, {instructions});
+// Who the tools act for: the Session of one Thread, or a conversation in
+// Claude through the connector, which has no Thread of its own.
+export type Caller = {kind: 'session'; thread: string} | {kind: 'connector'};
+
+export function createMcpServer({client, caller}: {client: Client; caller: Caller}): McpServer {
+	const server = new McpServer({name: 'todos', version: '0.1.0'}, {instructions: caller.kind === 'session' ? sessionInstructions : connectorInstructions});
+	// Only a Session has a Thread of its own for the tools to fall back on.
+	const threadId = caller.kind === 'session' ? caller.thread : undefined;
+	const named = (thread: string | undefined): string => {
+		const id = thread ?? threadId;
+		if (id === undefined) throw new Error('Name the Thread by its id, which find_threads gives you.');
+		return id;
+	};
 
 	server.registerTool(
 		'find_threads',
@@ -264,9 +298,10 @@ export function createMcpServer({client, threadId}: {client: Client; threadId: s
 	server.registerTool(
 		'get_thread',
 		{description: 'Read a Thread. For your own it also says whether the user edited it since your last update.', inputSchema: {thread: threadArg}},
-		async ({thread = threadId}) => {
+		async ({thread: given}) => {
+			const thread = named(given);
 			if (thread !== threadId) return text({id: thread, ...withNotes(await client.thread(thread))});
-			const view = await client.sessionView(threadId);
+			const view = await client.sessionView(thread);
 			return text({
 				...withNotes(view.thread),
 				editedByUserSinceYourLastUpdate: view.editedByMeSinceYourLastUpdate,
@@ -294,7 +329,7 @@ export function createMcpServer({client, threadId}: {client: Client; threadId: s
 				// A note edit that did not fit saved nothing, so show the notes
 				// as they are for the next try.
 				if (!(error instanceof ApiError) || error.status !== 400) throw error;
-				return {...text({error: `Nothing was saved. ${error.message}`, notes: (await client.thread(change.thread ?? threadId)).notes}), isError: true};
+				return {...text({error: `Nothing was saved. ${error.message}`, notes: (await client.thread(named(change.thread))).notes}), isError: true};
 			}
 		},
 	);
@@ -430,7 +465,8 @@ export function createMcpServer({client, threadId}: {client: Client; threadId: s
 				return {method: 'POST', path: '/api/threads', body: {title, parentId: parent, index: position, notes, summary, nextStep: next_step, belongs: belongs_to}};
 			}
 			case 'update_thread': {
-				const {tool, thread = threadId, next_step, note_edits, whose_move, belongs_to, ...fields} = change;
+				const {tool, thread: given, next_step, note_edits, whose_move, belongs_to, ...fields} = change;
+				const thread = named(given);
 				const body = {...fields, whoseMove: whose_move, nextStep: next_step, noteEdits: note_edits, belongs: belongs_to, reminder: reminderIn(change.reminder)};
 				return thread === threadId
 					? {method: 'POST', path: `/api/threads/${thread}/session-update`, body}
@@ -483,7 +519,7 @@ export function createMcpServer({client, threadId}: {client: Client; threadId: s
 				const change = changes[index]!;
 				// As update_thread does, a note edit that did not fit shows the
 				// notes as they are for the next try.
-				if (status === 400 && change.tool === 'update_thread') return {error: body.error, notes: (await client.thread(change.thread ?? threadId)).notes};
+				if (status === 400 && change.tool === 'update_thread') return {error: body.error, notes: (await client.thread(named(change.thread))).notes};
 				if (status !== 200) return {error: body.error};
 				if (body.updated === false) return {error: editedByUser, theirVersion: withNotes(body.thread)};
 				return ['create_thread', 'add_task', 'turn_task_into_thread', 'create_area', 'create_project'].includes(change.tool) ? {done: true, id: body.id} : {done: true};

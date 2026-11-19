@@ -98,7 +98,7 @@ Running `todos` also replaces an API or Home that is running an older build.
 
 The hosted Instance runs on Cloudflare as a Worker on D1, behind Cloudflare Access. Its config lives in `wrangler.jsonc` at the repo root, which git ignores because it names your own domain, Access team, Access app and D1 database. The tests use `wrangler.example.jsonc` as it is, so they need no hosting config.
 
-Nobody deploys from a laptop. A push to main runs the tests on GitHub Actions, and if they pass, the same workflow (`.github/workflows/test.yml`) writes `wrangler.jsonc` from `wrangler.example.jsonc`, applies any new D1 migrations to the hosted database with `npx wrangler d1 migrations apply todos --remote`, builds the web app and deploys the Worker with it. If a migration fails, nothing is deployed. The values it fills in are repository variables on GitHub: `ROUTE_PATTERN` (the custom domain), `ACCESS_TEAM`, `ACCESS_AUD` and `D1_DATABASE_ID`. The Cloudflare API token and account id are the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Nobody deploys from a laptop. A push to main runs the tests on GitHub Actions, and if they pass, the same workflow (`.github/workflows/test.yml`) writes `wrangler.jsonc` from `wrangler.example.jsonc`, applies any new D1 migrations to the hosted database with `npx wrangler d1 migrations apply todos --remote`, builds the web app and deploys the Worker with it. If a migration fails, nothing is deployed. The values it fills in are repository variables on GitHub: `ROUTE_PATTERN` (the custom domain), `ACCESS_TEAM`, `ACCESS_AUD`, `D1_DATABASE_ID`, and the connector's `KV_NAMESPACE_ID`, `CONNECTOR_GITHUB_CLIENT_ID` and `CONNECTOR_GITHUB_USER_ID` (see "Connector in Claude"). The Cloudflare API token and account id are the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 Make the Cloudflare API token an Account API token from the "Edit Cloudflare Workers" template, and add D1 Write to it. Scope D1 and the Workers permissions to the account, and Workers Routes to the one zone the custom domain is in. A narrower token fails. With D1 scoped to a Worker or a zone, applying the migrations fails with error 7403, and with the Workers permissions scoped to one Worker, the deploy fails with "No access to the specified service".
 
@@ -123,6 +123,28 @@ A due Reminder is sent as a notification to every device where you allowed it, b
    ```
 
 4. On an iPhone, open the web app in Safari, choose Share, then Add to Home Screen, and open it from there, since iOS only lets a home-screen web app show notifications. Each device is asked the first time a Reminder is set on it, or from "Send reminders to this device" in Settings.
+
+#### Connector in Claude
+
+The hosted Instance can be added to Claude on the web, desktop and phone as a custom connector, which gives a conversation there the same tools a Session has. Claude's servers make every call to it, so only the hosted Instance can have one. You sign in with GitHub, and only the GitHub account you name gets in. Do these before pushing the change that adds the connector, because the deploy needs the values.
+
+1. On GitHub, under Settings, Developer settings, OAuth Apps, make a new OAuth app. Its homepage URL is the custom domain, such as `https://todos.example.com`, and its authorization callback URL is that with `/oauth/callback` on the end. Copy its Client ID, then generate a client secret.
+2. From the repo folder, store the secret in the Worker, pasting it when asked:
+
+   ```sh
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   ```
+
+3. Make the KV namespace that keeps the connector's sign-ins, and copy the id it prints:
+
+   ```sh
+   npx wrangler kv namespace create todos-oauth
+   ```
+
+4. Find your GitHub account's numeric id, which stays the same if you rename the account: `gh api user --jq .id`.
+5. Add the repository variables `KV_NAMESPACE_ID`, `CONNECTOR_GITHUB_CLIENT_ID` and `CONNECTOR_GITHUB_USER_ID` with those three values, and put the same values in your own `wrangler.jsonc`.
+6. In Cloudflare Zero Trust, under Access, add a self-hosted application for the custom domain with the paths `mcp`, `oauth` and `.well-known`, and give it a policy whose action is Bypass for everyone. Claude's servers cannot sign in to Access, so these paths are let through and the Worker checks its own sign-in there. Every other path stays behind your existing Access application.
+7. Push, and once the deploy has passed, in Claude open Settings, Connectors, add a custom connector with the address `https://todos.example.com/mcp`, and connect. Claude opens a page asking whether to let it use your todos, then GitHub's sign-in.
 
 #### Use the hosted Instance from a computer
 

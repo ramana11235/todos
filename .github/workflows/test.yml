@@ -50,6 +50,9 @@ jobs:
           ACCESS_TEAM: ${{ vars.ACCESS_TEAM }}
           ACCESS_AUD: ${{ vars.ACCESS_AUD }}
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
+          CONNECTOR_GITHUB_CLIENT_ID: ${{ vars.CONNECTOR_GITHUB_CLIENT_ID }}
+          CONNECTOR_GITHUB_USER_ID: ${{ vars.CONNECTOR_GITHUB_USER_ID }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -59,6 +62,9 @@ jobs:
               ACCESS_TEAM: "https://your-team.cloudflareaccess.com",
               ACCESS_AUD: "your-access-app-audience-tag",
               D1_DATABASE_ID: "your-d1-database-id",
+              KV_NAMESPACE_ID: "your-kv-namespace-id",
+              CONNECTOR_GITHUB_CLIENT_ID: "your-github-oauth-app-client-id",
+              CONNECTOR_GITHUB_USER_ID: "your-github-user-id",
             };
             for (const [name, placeholder] of Object.entries(placeholders)) {
               const value = process.env[name];
