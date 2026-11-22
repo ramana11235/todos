@@ -1,7 +1,7 @@
 // The hosted Instance: the API as a Worker on D1, with the built web app
 // served beside it. Copy this file to wrangler.jsonc, which git ignores, and
 // fill in your own domain, Access team, Access app, D1 database, KV namespace
-// and GitHub OAuth app. The tests
+// and Google OAuth client. The tests
 // read this file as it is, because they only need a local D1.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
@@ -20,13 +20,14 @@
 	"vars": {
 		"ACCESS_TEAM": "https://your-team.cloudflareaccess.com",
 		"ACCESS_AUD": "your-access-app-audience-tag",
-		// The connector signs people in with this GitHub OAuth app, whose
-		// secret is the Worker secret GITHUB_CLIENT_SECRET, and lets in only
-		// the GitHub account with this numeric id (src/connector/connector.ts).
-		"GITHUB_CLIENT_ID": "your-github-oauth-app-client-id",
-		"GITHUB_USER_ID": "your-github-user-id",
-		"GITHUB_URL": "https://github.com",
-		"GITHUB_API_URL": "https://api.github.com"
+		// The connector signs people in with this Google OAuth client, whose
+		// secret is the Worker secret GOOGLE_CLIENT_SECRET, and lets in only
+		// the Google account with this sub (src/connector/connector.ts).
+		"GOOGLE_CLIENT_ID": "your-google-oauth-client-id",
+		"GOOGLE_SUB": "your-google-account-sub",
+		"GOOGLE_AUTHORIZE_URL": "https://accounts.google.com/o/oauth2/v2/auth",
+		"GOOGLE_TOKEN_URL": "https://oauth2.googleapis.com/token",
+		"GOOGLE_USERINFO_URL": "https://openidconnect.googleapis.com/v1/userinfo"
 	},
 	"assets": {
 		"directory": "dist/web",

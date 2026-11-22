@@ -51,8 +51,8 @@ jobs:
           ACCESS_AUD: ${{ vars.ACCESS_AUD }}
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
           KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
-          CONNECTOR_GITHUB_CLIENT_ID: ${{ vars.CONNECTOR_GITHUB_CLIENT_ID }}
-          CONNECTOR_GITHUB_USER_ID: ${{ vars.CONNECTOR_GITHUB_USER_ID }}
+          CONNECTOR_GOOGLE_CLIENT_ID: ${{ vars.CONNECTOR_GOOGLE_CLIENT_ID }}
+          CONNECTOR_GOOGLE_SUB: ${{ vars.CONNECTOR_GOOGLE_SUB }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -63,8 +63,8 @@ jobs:
               ACCESS_AUD: "your-access-app-audience-tag",
               D1_DATABASE_ID: "your-d1-database-id",
               KV_NAMESPACE_ID: "your-kv-namespace-id",
-              CONNECTOR_GITHUB_CLIENT_ID: "your-github-oauth-app-client-id",
-              CONNECTOR_GITHUB_USER_ID: "your-github-user-id",
+              CONNECTOR_GOOGLE_CLIENT_ID: "your-google-oauth-client-id",
+              CONNECTOR_GOOGLE_SUB: "your-google-account-sub",
             };
             for (const [name, placeholder] of Object.entries(placeholders)) {
               const value = process.env[name];

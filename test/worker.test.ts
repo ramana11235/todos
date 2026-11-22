@@ -7,46 +7,50 @@ import {emptyD1} from './support.js';
 
 // The hosted Instance as Cloudflare runs it: the Worker from
 // wrangler.example.jsonc in workerd, on a local D1 and KV, signing in to a
-// fake GitHub on this laptop. Requests use the hosted address, so the Worker
+// fake Google on this laptop. Requests use the hosted address, so the Worker
 // sees the origin it would in production.
 const origin = 'https://todos.example.com';
-const owner = {id: 1001, login: 'owner-account'};
-const stranger = {id: 2002, login: 'stranger-account'};
+const owner = {sub: 'owner-sub'};
+const stranger = {sub: 'stranger-sub'};
 // The redirect address Claude's apps register.
 const claudeCallback = 'https://claude.ai/api/mcp/auth_callback';
 
-// GitHub's sign-in, as the connector uses it: a code names the account that
+// Google's sign-in, as the connector uses it: a code names the account that
 // signed in, the code is swapped for a token, and the token says who it is.
-let github: Server;
-let githubUrl: string;
+let google: Server;
+let googleUrl: string;
 const tokens = new Map<string, typeof owner>();
 const codes: Record<string, typeof owner> = {'code-for-owner': owner, 'code-for-stranger': stranger};
 
 let harness: TestHarness;
 
 beforeAll(async () => {
-	github = createServer(async (request, response) => {
+	google = createServer(async (request, response) => {
 		let body = '';
 		for await (const chunk of request) body += chunk;
 		const url = new URL(request.url ?? '/', 'http://localhost');
 		response.setHeader('content-type', 'application/json');
-		if (url.pathname === '/login/oauth/access_token') {
-			const account = codes[new URLSearchParams(body).get('code') ?? ''];
-			if (!account) return response.end(JSON.stringify({error: 'bad_verification_code'}));
-			const token = `token-${account.id}`;
+		if (url.pathname === '/token') {
+			const form = new URLSearchParams(body);
+			const account = form.get('grant_type') === 'authorization_code' ? codes[form.get('code') ?? ''] : undefined;
+			if (!account) {
+				response.statusCode = 400;
+				return response.end(JSON.stringify({error: 'invalid_grant'}));
+			}
+			const token = `token-${account.sub}`;
 			tokens.set(token, account);
 			return response.end(JSON.stringify({access_token: token, token_type: 'bearer'}));
 		}
-		if (url.pathname === '/user') {
+		if (url.pathname === '/userinfo') {
 			const account = tokens.get((request.headers.authorization ?? '').replace('Bearer ', ''));
 			response.statusCode = account ? 200 : 401;
-			return response.end(JSON.stringify(account ?? {message: 'Bad credentials'}));
+			return response.end(JSON.stringify(account ?? {error: 'invalid_token'}));
 		}
 		response.statusCode = 404;
 		response.end('{}');
 	});
-	await new Promise<void>(resolve => github.listen(0, '127.0.0.1', resolve));
-	githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;
+	await new Promise<void>(resolve => google.listen(0, '127.0.0.1', resolve));
+	googleUrl = `http://127.0.0.1:${(google.address() as AddressInfo).port}`;
 	// The Worker serves the built web app beside it, which the unit tests do
 	// not build, so an empty folder stands in for it.
 	mkdirSync('dist/web', {recursive: true});
@@ -55,11 +59,12 @@ beforeAll(async () => {
 			{
 				configPath: 'wrangler.example.jsonc',
 				vars: {
-					GITHUB_URL: githubUrl,
-					GITHUB_API_URL: githubUrl,
-					GITHUB_CLIENT_ID: 'test-client-id',
-					GITHUB_CLIENT_SECRET: 'test-client-secret',
-					GITHUB_USER_ID: String(owner.id),
+					GOOGLE_AUTHORIZE_URL: `${googleUrl}/auth`,
+					GOOGLE_TOKEN_URL: `${googleUrl}/token`,
+					GOOGLE_USERINFO_URL: `${googleUrl}/userinfo`,
+					GOOGLE_CLIENT_ID: 'test-client-id',
+					GOOGLE_CLIENT_SECRET: 'test-client-secret',
+					GOOGLE_SUB: owner.sub,
 				},
 			},
 		],
@@ -69,7 +74,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await harness?.close();
-	await new Promise(resolve => github?.close(resolve));
+	await new Promise(resolve => google?.close(resolve));
 });
 
 beforeEach(async () => {
@@ -88,7 +93,7 @@ const cookiesOf = (response: Response) =>
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
 
 // Claude connecting: it registers itself, the person allows it and signs in
-// with GitHub, and Claude swaps the code it gets back for a token. Gives the
+// with Google, and Claude swaps the code it gets back for a token. Gives the
 // final redirect to Claude, and the token if there is one.
 async function connect(code: string): Promise<{redirect: URL; token: string | null}> {
 	const registered = await send('/oauth/register', {
@@ -123,11 +128,12 @@ async function connect(code: string): Promise<{redirect: URL; token: string | nu
 		body: new URLSearchParams({handle, decision: 'allow'}),
 	});
 	expect(allowed.status).toBe(302);
-	const toGithub = new URL(allowed.headers.get('location')!);
-	expect(toGithub.origin + toGithub.pathname).toBe(`${githubUrl}/login/oauth/authorize`);
-	expect(toGithub.searchParams.get('redirect_uri')).toBe(`${origin}/oauth/callback`);
+	const toGoogle = new URL(allowed.headers.get('location')!);
+	expect(toGoogle.origin + toGoogle.pathname).toBe(`${googleUrl}/auth`);
+	expect(toGoogle.searchParams.get('redirect_uri')).toBe(`${origin}/oauth/callback`);
+	expect(toGoogle.searchParams.get('scope')).toBe('openid');
 
-	const back = await send(`/oauth/callback?${new URLSearchParams({code, state: toGithub.searchParams.get('state')!})}`, {headers: {cookie: cookiesOf(allowed)}});
+	const back = await send(`/oauth/callback?${new URLSearchParams({code, state: toGoogle.searchParams.get('state')!})}`, {headers: {cookie: cookiesOf(allowed)}});
 	expect(back.status).toBe(302);
 	const redirect = new URL(back.headers.get('location')!);
 	const given = redirect.searchParams.get('code');
@@ -186,7 +192,7 @@ describe('the connector', () => {
 		expect(JSON.parse(found.content[0].text)).toEqual([expect.objectContaining({title: 'Buy milk', list: 'inbox'})]);
 	});
 
-	it('refuses a GitHub account that is not the owner', async () => {
+	it('refuses a Google account that is not the owner', async () => {
 		const {redirect, token} = await connect('code-for-stranger');
 		expect(token).toBeNull();
 		expect(redirect.origin + redirect.pathname).toBe(claudeCallback);

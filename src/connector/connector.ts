@@ -1,7 +1,7 @@
 // The connector: the todos tools at /mcp on the hosted Instance, for Claude
 // on the web, desktop and phone, whose servers make every call. Claude signs
 // in with OAuth, where the Worker is the authorization server and hands the
-// sign-in itself to GitHub (docs/adr/0009-the-connector-signs-in-with-github.md).
+// sign-in itself to Google (docs/adr/0009-the-connector-signs-in-with-google.md).
 // A local Instance has no connector, because Claude's servers cannot reach a
 // laptop, so its API answers /mcp with a 404 like any other unknown path.
 
@@ -10,22 +10,23 @@ import {WebStandardStreamableHTTPServerTransport} from '@modelcontextprotocol/sd
 import type {ApiHandler} from '../api/api.js';
 import {Client} from '../client/client.js';
 import {createMcpServer} from '../mcp/server.js';
-import {pkce, signedInUser, signInUrl, type GitHubApp} from './github.js';
+import {pkce, signedInAccount, signInUrl, type GoogleApp} from './google.js';
 
 export type ConnectorEnv = {
 	// Where the authorization server keeps its clients, grants and tokens.
 	OAUTH_KV: unknown;
-	GITHUB_URL: string;
-	GITHUB_API_URL: string;
-	GITHUB_CLIENT_ID: string;
-	GITHUB_CLIENT_SECRET: string;
-	// The one GitHub account let in, by its numeric id, which stays the same
-	// when its username changes.
-	GITHUB_USER_ID: string;
+	GOOGLE_AUTHORIZE_URL: string;
+	GOOGLE_TOKEN_URL: string;
+	GOOGLE_USERINFO_URL: string;
+	GOOGLE_CLIENT_ID: string;
+	GOOGLE_CLIENT_SECRET: string;
+	// The one Google account let in, by its sub. todos keeps one person's
+	// data, so until each account has data of its own nobody else may sign in.
+	GOOGLE_SUB: string;
 };
 
-// What a token carries: the GitHub account it was issued to.
-type Signed = {githubId: string};
+// What a token carries: the Google account it was issued to.
+type Signed = {googleSub: string};
 
 const authorizePath = '/oauth/authorize';
 const callbackPath = '/oauth/callback';
@@ -39,7 +40,7 @@ export function connector(origin: string, api: ApiHandler, rest: ApiHandler) {
 			fetch: (request: Request, env: ConnectorEnv, context: {props: unknown}) => {
 				// A token outlives a change of who is let in, so it is checked
 				// against the account let in now.
-				if ((context.props as Signed).githubId !== env.GITHUB_USER_ID) return new Response(null, {status: 403});
+				if ((context.props as Signed).googleSub !== env.GOOGLE_SUB) return new Response(null, {status: 403});
 				return serveTools(request, api);
 			},
 		},
@@ -47,8 +48,8 @@ export function connector(origin: string, api: ApiHandler, rest: ApiHandler) {
 			fetch: (request: Request, env: ConnectorEnv) => {
 				const path = new URL(request.url).pathname;
 				const oauth = (env as ConnectorEnv & {OAUTH_PROVIDER: OAuthHelpers}).OAUTH_PROVIDER;
-				if (path === authorizePath) return authorize(request, oauth, github(env, origin));
-				if (path === callbackPath) return callback(request, oauth, github(env, origin), env.GITHUB_USER_ID);
+				if (path === authorizePath) return authorize(request, oauth, google(env, origin));
+				if (path === callbackPath) return callback(request, oauth, google(env, origin), env.GOOGLE_SUB);
 				return rest(request);
 			},
 		},
@@ -59,11 +60,12 @@ export function connector(origin: string, api: ApiHandler, rest: ApiHandler) {
 	});
 }
 
-const github = (env: ConnectorEnv, origin: string): GitHubApp & {redirectUri: string} => ({
-	web: env.GITHUB_URL,
-	api: env.GITHUB_API_URL,
-	clientId: env.GITHUB_CLIENT_ID,
-	clientSecret: env.GITHUB_CLIENT_SECRET,
+const google = (env: ConnectorEnv, origin: string): GoogleApp & {redirectUri: string} => ({
+	authorizeUrl: env.GOOGLE_AUTHORIZE_URL,
+	tokenUrl: env.GOOGLE_TOKEN_URL,
+	userinfoUrl: env.GOOGLE_USERINFO_URL,
+	clientId: env.GOOGLE_CLIENT_ID,
+	clientSecret: env.GOOGLE_CLIENT_SECRET,
 	redirectUri: `${origin}${callbackPath}`,
 });
 
@@ -76,9 +78,9 @@ async function serveTools(request: Request, api: ApiHandler): Promise<Response> 
 	return transport.handleRequest(request);
 }
 
-// A client registers itself, so before GitHub is asked anything the page says
+// A client registers itself, so before Google is asked anything the page says
 // which app is asking and where access will go, and waits for Allow.
-async function authorize(request: Request, oauth: OAuthHelpers, app: GitHubApp & {redirectUri: string}): Promise<Response> {
+async function authorize(request: Request, oauth: OAuthHelpers, app: GoogleApp & {redirectUri: string}): Promise<Response> {
 	try {
 		if (request.method === 'GET') {
 			const asked = await oauth.parseAuthRequest(request);
@@ -103,20 +105,20 @@ async function authorize(request: Request, oauth: OAuthHelpers, app: GitHubApp &
 	}
 }
 
-// GitHub sends the browser back here. Only the account let in gets a token;
+// Google sends the browser back here. Only the account let in gets a token;
 // anyone else goes back to the app refused.
-async function callback(request: Request, oauth: OAuthHelpers, app: GitHubApp & {redirectUri: string}, allowed: string): Promise<Response> {
+async function callback(request: Request, oauth: OAuthHelpers, app: GoogleApp & {redirectUri: string}, allowed: string): Promise<Response> {
 	try {
 		const {request: asked, data, headers} = await oauth.finishUpstream<{verifier: string}>(request);
 		const code = new URL(request.url).searchParams.get('code');
-		// A GitHub that fails to say who signed in lets nobody in.
-		const user = code ? await signedInUser(app, {code, redirectUri: app.redirectUri, verifier: data.verifier}).catch(() => null) : null;
-		if (!user || String(user.id) !== allowed) {
+		// A Google that fails to say who signed in lets nobody in.
+		const account = code ? await signedInAccount(app, {code, redirectUri: app.redirectUri, verifier: data.verifier}).catch(() => null) : null;
+		if (!account || account.sub !== allowed) {
 			headers.set('location', authorizationErrorRedirect(asked, 'access_denied'));
 			return new Response(null, {status: 302, headers});
 		}
-		const props: Signed = {githubId: String(user.id)};
-		const {redirectTo} = await oauth.completeAuthorization({request: asked, userId: props.githubId, metadata: {login: user.login}, scope: asked.scope, props});
+		const props: Signed = {googleSub: account.sub};
+		const {redirectTo} = await oauth.completeAuthorization({request: asked, userId: props.googleSub, metadata: {}, scope: asked.scope, props});
 		headers.set('location', redirectTo);
 		return new Response(null, {status: 302, headers});
 	} catch (error) {
@@ -149,7 +151,7 @@ function consentPage(details: ConsentDescription, handle: string): string {
 <h1>Let ${name} use your todos?</h1>
 <p>${from} Access will be sent to <strong>${escape(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? '<p>This sends access to an app on your computer. Allow it only if you just started connecting from it.</p>' : ''}
-<p>It will be able to read and change your Threads, Tasks, projects and areas. You sign in with GitHub next.</p>
+<p>It will be able to read and change your Threads, Tasks, projects and areas. You sign in with Google next.</p>
 <form method="post">
 	<input type="hidden" name="handle" value="${escape(handle)}">
 	<button name="decision" value="allow">Allow</button><button name="decision" value="deny">Deny</button>
