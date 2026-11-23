@@ -13,7 +13,8 @@
     "test": "vitest run",
     "dev": "tsx src/cli.tsx",
     "web": "vite --config web/vite.config.ts",
-    "test:browser": "vite build --config web/vite.config.ts && playwright test"
+    "test:browser": "vite build --config web/vite.config.ts && playwright test",
+    "usability": "vite build --config web/vite.config.ts && tsx test/usability/run.ts"
   },
   "engines": {
     "node": ">=22.13"

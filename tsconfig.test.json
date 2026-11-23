@@ -1,5 +1,5 @@
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": {"noEmit": true, "rootDir": "."},
-	"include": ["src", "test/clients.test.ts", "test/browser", "playwright.config.ts"]
+	"include": ["src", "test/clients.test.ts", "test/instance.ts", "test/browser", "test/usability", "playwright.config.ts"]
 }
