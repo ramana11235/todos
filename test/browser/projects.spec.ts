@@ -125,3 +125,19 @@ test.describe("Someday's look", () => {
 		expect(await page.locator('main [data-share] circle').first().getAttribute('stroke-dasharray')).toBeNull();
 	});
 });
+
+test.describe("a project's page", () => {
+	test('groups its Tasks under Today, Anytime, each day and Someday, with no date repeated under a day', async ({page, todos}) => {
+		const move = await todos.client.createProject({title: 'Move flat'});
+		const belongs = {kind: 'project' as const, id: move.id};
+		await todos.client.addTask({title: 'Buy a rug', when: {kind: 'someday'}, belongs});
+		await todos.client.addTask({title: 'Collect the keys', when: {kind: 'on_day', day: '2099-01-01'}, belongs});
+		await todos.client.addTask({title: 'Measure the hallway', when: {kind: 'anytime'}, belongs});
+		await todos.client.addTask({title: 'Pack the kitchen', when: {kind: 'today'}, belongs});
+		await open(page, todos, `project/${move.id}`);
+		const rows = await page.locator('main [data-row]').evaluateAll(all => all.map(row => (row.tagName === 'H2' ? `## ${row.textContent} ##` : row.textContent)));
+		const titles = ['Pack the kitchen', 'Measure the hallway', 'Collect the keys', 'Buy a rug'];
+		expect(rows.map(row => titles.find(title => row!.includes(title)) ?? row)).toEqual(['## Today ##', 'Pack the kitchen', '## Anytime ##', 'Measure the hallway', '## 1 Jan ##', 'Collect the keys', '## Someday ##', 'Buy a rug']);
+		expect(rows.find(row => row!.includes('Collect the keys'))).toBe('Collect the keys');
+	});
+});

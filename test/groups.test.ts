@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it} from 'vitest';
 import {Tasks} from '../src/core/tasks.js';
 import {Threads} from '../src/core/threads.js';
 import {groupedByThread, type Task} from '../src/core/task.js';
-import {endedLast, leftElsewhere, upcomingRows} from '../web/src/groups.js';
+import {endedLast, leftElsewhere, pageRows, upcomingRows} from '../web/src/groups.js';
 import {makeStorage} from './support.js';
 import {Projects} from '../src/core/projects.js';
 import {belongingOrder} from '../src/core/project.js';
@@ -111,6 +111,43 @@ describe("Upcoming's rows in the web app", () => {
 		const list = (await tasks.list()).map(t => (t.id === pack.id ? {...t, ended: 'done' as const, endedAt: '2026-11-01T10:00:00Z'} : t));
 		expect(shown(upcomingRows(list, [], '2026-11-01'))).toEqual(['## 2099-01-03 ##', 'Print the tickets', 'Pack', '## 2099-01-04 ##', 'Go']);
 		expect(shown(upcomingRows(list, [], '2026-11-01', new Set([pack.id])))).toEqual(['## 2099-01-03 ##', 'Pack', 'Print the tickets', '## 2099-01-04 ##', 'Go']);
+	});
+});
+
+describe("a project's or an area's page in the web app", () => {
+	const shownPage = (rows: ReturnType<typeof pageRows>) =>
+		rows.map(row => (row.kind === 'section' ? `## ${row.section.kind === 'on_day' ? row.section.day : row.section.kind} ##` : row.kind === 'thread' ? `-- ${row.thread.title} --` : row.task.title));
+
+	it('puts Today first, then Anytime, then a heading for each day in date order, then Someday', async () => {
+		const on = (day: string) => ({kind: 'on_day' as const, day});
+		await tasks.add({title: 'Buy a rug', when: {kind: 'someday'}});
+		await tasks.add({title: 'Hand back the keys', when: on('2026-11-10')});
+		await tasks.add({title: 'Collect the keys', when: on('2026-11-05')});
+		await tasks.add({title: 'Measure the hallway', when: {kind: 'anytime'}});
+		await tasks.add({title: 'Pack the kitchen', when: {kind: 'today'}});
+		await tasks.add({title: 'Ring the agent', when: on('2026-11-01')});
+		expect(shownPage(pageRows(await tasks.list(), await threads.list(), '2026-11-01'))).toEqual([
+			'## today ##', 'Pack the kitchen', 'Ring the agent',
+			'## anytime ##', 'Measure the hallway',
+			'## 2026-11-05 ##', 'Collect the keys',
+			'## 2026-11-10 ##', 'Hand back the keys',
+			'## someday ##', 'Buy a rug',
+		]);
+	});
+
+	it("leaves out a section with nothing in it, and shows the page's Threads with no Tasks under Anytime", async () => {
+		await threads.create({title: 'Book a venue'});
+		await tasks.add({title: 'Learn to make bread', when: {kind: 'someday'}});
+		const all = await threads.list();
+		expect(shownPage(pageRows(await tasks.list(), all, '2026-11-01', all))).toEqual(['## anytime ##', '-- Book a venue --', '## someday ##', 'Learn to make bread']);
+	});
+
+	it('sinks an ended Task to the bottom of its own section', async () => {
+		const books = await tasks.add({title: 'Pack the books', when: {kind: 'today'}});
+		await tasks.add({title: 'Pack the kitchen', when: {kind: 'today'}});
+		await tasks.add({title: 'Measure the hallway', when: {kind: 'anytime'}});
+		const list = (await tasks.list()).map(t => (t.id === books.id ? {...t, ended: 'done' as const, endedAt: '2026-11-01T10:00:00Z'} : t));
+		expect(shownPage(pageRows(list, await threads.list(), '2026-11-01'))).toEqual(['## today ##', 'Pack the kitchen', 'Pack the books', '## anytime ##', 'Measure the hallway']);
 	});
 });
 

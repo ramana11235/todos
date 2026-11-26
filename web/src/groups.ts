@@ -1,5 +1,5 @@
 import type {Belonging, Project} from '../../src/core/project';
-import {groupedByThread, type GroupRow, type Task} from '../../src/core/task';
+import {groupedByThread, listOf, type GroupRow, type Task} from '../../src/core/task';
 import type {Thread} from '../../src/core/thread';
 
 // Upcoming's rows: a heading for each day in date order, and within a day
@@ -43,3 +43,33 @@ export const leftElsewhere = (onScreen: string[], open: Task[], kept: ReadonlyMa
 	const still = new Set(open.map(t => t.id));
 	return onScreen.filter(id => !still.has(id) && !kept.has(id));
 };
+
+// Where a Task sits on a project's or an area's page: in Today, in Anytime
+// (with a Task in the Inbox, as it can be done now), under its day, or in
+// Someday, in that order, as the lists are.
+export type PageSection = {kind: 'today'} | {kind: 'anytime'} | {kind: 'on_day'; day: string} | {kind: 'someday'};
+
+const sectionOf = (task: Task, today: string): PageSection => {
+	const list = listOf(task, today);
+	if (list === 'upcoming' && task.when.kind === 'on_day') return {kind: 'on_day', day: task.when.day};
+	return list === 'today' || list === 'someday' ? {kind: list} : {kind: 'anytime'};
+};
+const sectionKey = (section: PageSection) => (section.kind === 'today' ? '0' : section.kind === 'anytime' ? '1' : section.kind === 'on_day' ? `2 ${section.day}` : '3');
+
+// A page's rows: a heading for each section that has something in it, and
+// under it the Tasks grouped by Thread. `open` are the page's Threads with
+// no Task here, which show under Anytime, as they are being worked on.
+// Ended Tasks sink to the bottom of their section unless they are in `stay`.
+export function pageRows(tasks: Task[], threads: Thread[], today: string, open: Thread[] = [], stay: ReadonlySet<string> = new Set()): ({kind: 'section'; section: PageSection} | GroupRow)[] {
+	const sections = new Map<string, {section: PageSection; tasks: Task[]}>();
+	if (open.length) sections.set('1', {section: {kind: 'anytime'}, tasks: []});
+	for (const task of [...tasks].sort((a, b) => endedLast(stay)(a, b) || a.position - b.position)) {
+		const section = sectionOf(task, today);
+		const key = sectionKey(section);
+		if (!sections.has(key)) sections.set(key, {section, tasks: []});
+		sections.get(key)!.tasks.push(task);
+	}
+	return [...sections.entries()]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.flatMap(([, {section, tasks: inSection}]) => [{kind: 'section' as const, section}, ...groupedByThread(inSection, threads, today, section.kind === 'anytime' ? open : [])]);
+}

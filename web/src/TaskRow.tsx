@@ -30,7 +30,7 @@ function Meta({task, view}: {task: Task; view: string}) {
 					{ticked}/{task.checklist.length}
 				</span>
 			)}
-			{view !== 'upcoming' && view !== 'today' && task.when.kind === 'on_day' && <span className="text-xs">{dayName(task.when.day)}</span>}
+			{view !== 'upcoming' && view !== 'today' && view !== 'page' && task.when.kind === 'on_day' && <span className="text-xs">{dayName(task.when.day)}</span>}
 			{task.deadline.kind === 'by_day' && task.ended === 'not_ended' && <Deadline day={task.deadline.day} />}
 		</span>
 	);

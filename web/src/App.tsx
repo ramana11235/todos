@@ -58,7 +58,7 @@ import {NewTask, type Draft} from './NewTask';
 import {TaskDetail} from './TaskDetail';
 import {TaskRow, titleClass} from './TaskRow';
 import {moved} from './columns';
-import {endedLast, leftElsewhere, upcomingRows} from './groups';
+import {endedLast, leftElsewhere, pageRows, upcomingRows, type PageSection} from './groups';
 import {ease, fly, ms, nothingHandled, pinned, stepBack, useMotion, type Handled} from './motion';
 import {StateDot} from './StateDot';
 import {ThreadsPage} from './Threads';
@@ -119,6 +119,8 @@ const showsEnded = (view: View): view is keyof typeof endedViews => view in ende
 
 // Upcoming is in date order, and the Logbook and the Trash in the order Tasks ended.
 const reorderable = (view: View) => view !== 'upcoming' && !showsEnded(view) && view !== 'threads';
+
+const sectionName = (section: PageSection) => (section.kind === 'on_day' ? dayName(section.day) : listNames[section.kind]);
 
 type Row = {kind: 'header'; label: string} | {kind: 'belonging'; belonging: Belonging; underDay?: boolean} | {kind: 'thread'; thread: Thread; nested?: boolean} | {kind: 'task'; task: Task};
 
@@ -299,9 +301,8 @@ export function App() {
 		// A page shows what is in it from every list, list by list.
 		if (shown.kind !== 'none') {
 			const here = [...tasks.filter(t => !kept.has(t.id)), ...kept.values()].filter(t => sameBelongs(taskBelongs(t, threads), shown));
-			here.sort((a, b) => endedLast(stay)(a, b) || lists.indexOf(listOf(a, now)) - lists.indexOf(listOf(b, now)) || a.position - b.position);
 			const open = threads.filter(t => t.ended === 'not_ended' && t.parentId === null && sameBelongs(t.belongs, shown));
-			return groupedByThread(here, threads, now, open);
+			return pageRows(here, threads, now, open, stay).map((row): Row => (row.kind === 'section' ? {kind: 'header', label: sectionName(row.section)} : row));
 		}
 		if (showsEnded(view)) {
 			const shown = [...ended.filter(t => !kept.has(t.id) && t.ended === endedViews[view]), ...kept.values()];
@@ -1241,8 +1242,10 @@ export function App() {
 										<SortableContext items={ids} strategy={verticalListSortingStrategy}>
 											{rows.map(row =>
 												row.kind === 'header' ? (
-													<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className="mt-10 mb-1 border-b pb-1.5 text-base font-semibold first:mt-0">
+													// A heading is faint, with a faint line running on from the middle of the word, so it divides the list without drawing the eye.
+													<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className="mt-8 mb-1 flex items-center gap-3 pb-1 text-sm font-semibold text-foreground/40 first:mt-0">
 														{row.label}
+														<span className="h-px flex-1 bg-foreground/10" />
 													</h2>
 												) : row.kind === 'belonging' ? (
 													<BelongingHeading key={`b-${belongsKey(row.belonging.belongs)}`} row={`b-${belongsKey(row.belonging.belongs)}`} style={away()} belonging={row.belonging} underDay={row.underDay} onOpen={openPage} />
