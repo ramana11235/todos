@@ -136,6 +136,12 @@ export function sortableOf(sortable: string): {kind: SortableKind; id: string} |
 	return kind === 'project' || kind === 'head' || kind === 'area' ? {kind, id: rest.join(':')} : {kind: 'other'};
 }
 
+// A heading that divides a list is faint, in the text's colour at 40%, with
+// a faint line running on from the middle of the words, so it sorts the
+// list without drawing the eye away from what is in it.
+export const faintHeading = 'flex items-center gap-3 pb-1 text-sm font-semibold text-foreground/40';
+export const HeadingLine = () => <span className="h-px flex-1 bg-foreground/10" />;
+
 // A heading over the Tasks of one project or area in a list, naming the
 // area before the project. It opens that page. Under a day in Upcoming, as a
 // project coming back that day, it is set like a Thread's heading there.
@@ -143,13 +149,14 @@ export function BelongingHeading({belonging, row, style, underDay = false, onOpe
 	const {belongs, path, ended} = belonging;
 	if (belongs.kind === 'none') return null;
 	return (
-		<h2 data-row={row} style={style} className={cn('mb-1 font-semibold first:mt-0', underDay ? 'mt-6 text-sm [h2+&]:mt-3' : 'mt-10 border-b pb-1.5 text-base')}>
-			<button className="flex items-center gap-2 hover:text-(--icon-bright)" onClick={() => onOpen(belongs)}>
-				<PageIcon page={belongs} />
-				{path.length > 1 && <span className="font-normal text-muted-foreground">{path[0]} ›</span>}
-				<span className={cn(ended !== 'not_ended' && 'text-muted-foreground line-through')}>{path.at(-1)}</span>
+		<h2 data-row={row} style={style} className={cn('mb-1 first:mt-0', underDay ? 'mt-6 text-sm font-semibold [h2+&]:mt-3' : cn(faintHeading, 'mt-8'))}>
+			<button className={cn('flex items-center gap-2', underDay ? 'hover:text-(--icon-bright)' : 'hover:text-foreground')} onClick={() => onOpen(belongs)}>
+				<PageIcon page={belongs} className="size-4" />
+				{path.length > 1 && <span className={cn('font-normal', underDay && 'text-muted-foreground')}>{path[0]} ›</span>}
+				<span className={cn(ended !== 'not_ended' && 'line-through', ended !== 'not_ended' && underDay && 'text-muted-foreground')}>{path.at(-1)}</span>
 				{ended !== 'not_ended' && <span className="text-xs font-normal text-muted-foreground">{ended}</span>}
 			</button>
+			{!underDay && <HeadingLine />}
 		</h2>
 	);
 }
@@ -304,7 +311,10 @@ export function PageTop({page, areas, projects, onOpen, onEditProject, onEditAre
 			</div>
 			{inside.length > 0 && (
 				<div className="mt-3 flex flex-col">
-					<h2 className="mb-1 border-b pb-1 text-sm font-semibold">Projects</h2>
+					<h2 className={cn(faintHeading, 'mb-1')}>
+						Projects
+						<HeadingLine />
+					</h2>
 					{inside.map(p => (
 						<button key={p.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => onOpen({kind: 'project', id: p.id})}>
 							<ProjectCircle id={p.id} className="size-3.5" />

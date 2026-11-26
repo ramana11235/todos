@@ -62,7 +62,7 @@ import {endedLast, leftElsewhere, pageRows, upcomingRows, type PageSection} from
 import {ease, fly, ms, nothingHandled, pinned, stepBack, useMotion, type Handled} from './motion';
 import {StateDot} from './StateDot';
 import {ThreadsPage} from './Threads';
-import {AreaGroup, belongingLabel, BelongingHeading, ConfirmEnd, NewPage, PageItem, PageTop, ProgressOf, sortableId, sortableOf, type Page, type Progress} from './Pages';
+import {AreaGroup, belongingLabel, BelongingHeading, ConfirmEnd, faintHeading, HeadingLine, NewPage, PageItem, PageTop, ProgressOf, sortableId, sortableOf, type Page, type Progress} from './Pages';
 import {areaDropped, dragEscape, projectsDropped, sidebarRows} from './sidebar';
 import {addDays, dayName, today} from './days';
 import {TaskFinder} from './TaskFinder';
@@ -1242,10 +1242,9 @@ export function App() {
 										<SortableContext items={ids} strategy={verticalListSortingStrategy}>
 											{rows.map(row =>
 												row.kind === 'header' ? (
-													// A heading is faint, with a faint line running on from the middle of the word, so it divides the list without drawing the eye.
-													<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className="mt-8 mb-1 flex items-center gap-3 pb-1 text-sm font-semibold text-foreground/40 first:mt-0">
+																										<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className={cn(faintHeading, 'mt-8 mb-1 first:mt-0')}>
 														{row.label}
-														<span className="h-px flex-1 bg-foreground/10" />
+														<HeadingLine />
 													</h2>
 												) : row.kind === 'belonging' ? (
 													<BelongingHeading key={`b-${belongsKey(row.belonging.belongs)}`} row={`b-${belongsKey(row.belonging.belongs)}`} style={away()} belonging={row.belonging} underDay={row.underDay} onOpen={openPage} />
@@ -1257,8 +1256,8 @@ export function App() {
 														className={cn(
 															'mb-1 text-sm font-semibold first:mt-0',
 															// Under a day the day's heading sets the group apart, so a Thread's
-															// heading has no rule and sits closer when straight under it.
-															inUpcoming ? 'mt-6 [h2+&]:mt-3' : row.nested || shown.kind !== 'none' ? 'mt-4' : 'mt-6 border-b pb-1',
+															// heading has no line and sits closer when straight under it.
+															inUpcoming ? 'mt-6 [h2+&]:mt-3' : row.nested || shown.kind !== 'none' ? 'mt-4' : cn(faintHeading, 'mt-8'),
 														)}
 													>
 														<button className="group flex items-center gap-2 hover:text-(--icon-bright)" onClick={() => showThread(row.thread.id)}>
@@ -1267,6 +1266,7 @@ export function App() {
 															{row.thread.when.kind === 'someday' && row.thread.ended === 'not_ended' && !inUpcoming && <span className="text-xs font-normal text-muted-foreground">someday</span>}
 															<ChevronRightIcon className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100" />
 														</button>
+														{!inUpcoming && !row.nested && shown.kind === 'none' && <HeadingLine />}
 													</h2>
 												) : openId === row.task.id ? (
 													detail(row.task)

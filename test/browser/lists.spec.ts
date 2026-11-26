@@ -1,4 +1,4 @@
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 import {expect, open, settled, test, type Todos} from './todos.js';
 
 const titles = (page: Page) => page.locator('main [data-task]').allTextContents();
@@ -78,5 +78,22 @@ test.describe('the counts in the sidebar', () => {
 		expect(await badge('inbox').textContent()).toBe('1');
 		expect(await badge('today').textContent()).toBe('1');
 		for (const list of ['anytime', 'upcoming', 'someday']) expect(await badge(list).count()).toBe(0);
+	});
+});
+
+test.describe('headings in a list', () => {
+	test("a project's, a Thread's and a day's heading are all drawn the same faint way", async ({page, todos}) => {
+		const move = await todos.client.createProject({title: 'Move flat'});
+		const party = await todos.client.create('Plan a party');
+		await todos.client.addTask({title: 'Pack the books', when: {kind: 'anytime'}, belongs: {kind: 'project', id: move.id}});
+		await todos.client.addTask({title: 'Book a venue', when: {kind: 'anytime'}, threadId: party.id});
+		await todos.client.addTask({title: 'Post the parcel', when: {kind: 'on_day', day: '2099-01-01'}});
+		const look = (heading: Locator) => heading.evaluate(h => [getComputedStyle(h).color, getComputedStyle(h).fontSize, getComputedStyle(h).borderBottomWidth, h.querySelectorAll('span.h-px').length].join(' '));
+		await open(page, todos, 'anytime');
+		const project = await look(page.locator('main h2', {hasText: 'Move flat'}));
+		const thread = await look(page.locator('main h2', {hasText: 'Plan a party'}));
+		await open(page, todos, 'upcoming');
+		const day = await look(page.locator('main h2', {hasText: '1 Jan'}));
+		expect([project, thread]).toEqual([day, day]);
 	});
 });
