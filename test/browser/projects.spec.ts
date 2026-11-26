@@ -88,6 +88,15 @@ test.describe("a project's page", () => {
 		expect((await todos.client.projects())[0]!.ended).toBe('not_ended');
 	});
 
+	test('marking a project Done with Tasks still open lists them by their plain words first', async ({page, todos}) => {
+		const garden = await todos.client.createProject({title: 'Redo the garden'});
+		await todos.client.addTask({title: 'Read [the guide](https://example.com/guide) on **compost**', belongs: {kind: 'project', id: garden.id}});
+		await open(page, todos, `project/${garden.id}`);
+		await page.locator('main').getByRole('button', {name: 'Mark Done'}).click();
+		await settled(page);
+		expect(await page.getByRole('dialog').locator('li').allTextContents()).toEqual(['Read the guide on compost']);
+	});
+
 	test('the menu puts the project in an area and drops it', async ({page, todos}) => {
 		const garden = await todos.client.createProject({title: 'Redo the garden'});
 		const home = await todos.client.createArea({title: 'Home'});

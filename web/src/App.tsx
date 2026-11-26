@@ -1039,7 +1039,7 @@ export function App() {
 		return [
 			...inProjects.map(p => p.title),
 			...threads.filter(t => t.ended === 'not_ended' && inside(threadBelongs(t, threads))).map(t => t.title),
-			...tasks.filter(t => t.ended === 'not_ended' && inside(taskBelongs(t, threads))).map(t => t.title),
+			...tasks.filter(t => t.ended === 'not_ended' && inside(taskBelongs(t, threads))).map(t => plainTitle(t.title)),
 		];
 	};
 	const finishEnding = (page: Page, how: 'done' | 'dropped') => {
