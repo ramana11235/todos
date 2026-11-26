@@ -97,3 +97,24 @@ test.describe('headings in a list', () => {
 		expect([project, thread]).toEqual([day, day]);
 	});
 });
+
+test.describe("a Task's title", () => {
+	test('shows its Markdown, opens a link in a new tab, and a click elsewhere on it still selects the Task', async ({page, todos, isMobile}) => {
+		await page.context().route('https://example.com/**', route => route.fulfill({body: 'the lease'}));
+		await todos.client.addTask({title: 'Read [the lease](https://example.com/lease) by **Friday**', when: {kind: 'today'}});
+		await open(page, todos, 'today');
+		const row = page.locator('main [data-task]');
+		expect(await row.textContent()).toBe('Read the lease by Friday');
+		expect(await row.locator('.font-semibold', {hasText: 'Friday'}).count()).toBe(1);
+		const tab = page.waitForEvent('popup');
+		await row.getByRole('link', {name: 'the lease'}).click();
+		expect((await tab).url()).toBe('https://example.com/lease');
+		await settled(page);
+		expect(await row.getAttribute('data-selected')).toBeNull();
+		expect(await page.locator('main').getByRole('textbox', {name: 'Title'}).count()).toBe(0);
+		if (isMobile) return;
+		await row.getByText('by').click();
+		await settled(page);
+		expect(await row.getAttribute('data-selected')).toBe('true');
+	});
+});

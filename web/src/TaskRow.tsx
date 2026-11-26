@@ -8,6 +8,7 @@ import {Input} from '@/components/ui/input';
 import type {Task} from '../../src/core/task';
 import {Deadline} from './Deadline';
 import {dayName} from './days';
+import {TaskTitle} from './TaskTitle';
 
 // A Task's title reads the same whether it is shown or being edited. The
 // input's own md:text-sm would otherwise make it smaller on wide screens.
@@ -94,6 +95,7 @@ export function TaskRow({
 			{...listeners}
 			data-task={task.id}
 			data-row={task.id}
+			data-selected={selected || undefined}
 			onClick={onSelect}
 			onDoubleClick={onOpen}
 			// Right-clicking a Task outside the selection acts on that Task alone.
@@ -128,7 +130,9 @@ export function TaskRow({
 			{renaming ? (
 				<TitleInput value={task.title} onDone={onRename} />
 			) : (
-				<span className={cn('min-w-0 flex-1 truncate', titleClass, ended && 'text-muted-foreground line-through')}>{task.title}</span>
+				<span className={cn('min-w-0 flex-1 truncate', titleClass, ended && 'text-muted-foreground line-through')}>
+					<TaskTitle title={task.title} />
+				</span>
 			)}
 			<Meta task={task} view={view} />
 		</div>

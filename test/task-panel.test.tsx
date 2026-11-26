@@ -75,6 +75,15 @@ describe('the task panel', () => {
 		unmount();
 	});
 
+	it("shows a Task's title without its Markdown marks, and finds it by its words", async () => {
+		await client.addTask({title: 'Read [the lease](https://example.com/lease) by **Friday**', when: {kind: 'today'}});
+		const {lastFrame, stdin, unmount} = await show();
+		expect(body(lastFrame()!)).toContain('○ Read the lease by Friday');
+		await keys(stdin, '/', 'the lease by', '\r');
+		expect(lastFrame()).not.toContain('Nothing matches');
+		unmount();
+	});
+
 	it('switches lists with Tab and Shift+Tab and remembers the list', async () => {
 		const {lastFrame, stdin, unmount} = await show();
 		await keys(stdin, '\u001b[Z');

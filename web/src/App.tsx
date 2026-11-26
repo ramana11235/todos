@@ -66,6 +66,8 @@ import {AreaGroup, belongingLabel, BelongingHeading, ConfirmEnd, faintHeading, H
 import {areaDropped, dragEscape, projectsDropped, sidebarRows} from './sidebar';
 import {addDays, dayName, today} from './days';
 import {TaskFinder} from './TaskFinder';
+import {TaskTitle} from './TaskTitle';
+import {plainTitle} from '../../src/core/title';
 import {Settings} from './Settings';
 import {begin, counted, useSettledMark} from './settled';
 
@@ -950,9 +952,9 @@ export function App() {
 		try {
 			const thread = await client.turnIntoThread(task.id, parentId);
 			setThreads(ts => [...ts, thread]);
-			toast(`Turned "${task.title}" into a Thread`, {action: {label: 'Show', onClick: () => showThread(thread.id)}});
+			toast(`Turned "${plainTitle(task.title)}" into a Thread`, {action: {label: 'Show', onClick: () => showThread(thread.id)}});
 		} catch {
-			toast(`Could not turn "${task.title}" into a Thread`);
+			toast(`Could not turn "${plainTitle(task.title)}" into a Thread`);
 		}
 		await refresh();
 	};
@@ -1324,7 +1326,9 @@ export function App() {
 					{lifted && (
 						<div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2 shadow-xl">
 							<Checkbox disabled aria-hidden />
-							<span className={titleClass}>{lifted.title}</span>
+							<span className={titleClass}>
+								<TaskTitle title={lifted.title} links={false} />
+							</span>
 							{dragging.length > 1 && (
 								<span className="rounded-full bg-primary px-2 text-xs text-primary-foreground tabular-nums">{dragging.length}</span>
 							)}

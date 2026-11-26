@@ -96,6 +96,16 @@ describe('a Reminder that comes due', () => {
 		expect((await storage.getTask(task.id))!.reminder.kind).toBe('due');
 	});
 
+	it("shows a title's plain words, as a notification cannot show Markdown", async () => {
+		const sent: Notice[] = [];
+		let time = new Date('2026-11-08T08:00:00Z');
+		const reminders = new Reminders(storage, () => time, {notify: async notice => void sent.push(notice)});
+		const task = await new Tasks(storage, () => time).add({title: 'Read [the lease](https://example.com/lease) by **Friday**', reminder: {kind: 'set', at: '2026-11-08T09:00:00Z'}});
+		time = new Date('2026-11-08T09:00:00Z');
+		await reminders.came({kind: 'task', id: task.id});
+		expect(sent.map(notice => notice.title)).toEqual(['Read the lease by Friday']);
+	});
+
 	it('whose moment passed while a local API was stopped is sent when it starts', async () => {
 		const sent: Notice[] = [];
 		const task = await new Tasks(storage, () => new Date('2026-11-08T08:00:00Z')).add({title: 'Water the plants', reminder: {kind: 'set', at: '2026-11-08T09:00:00Z'}});

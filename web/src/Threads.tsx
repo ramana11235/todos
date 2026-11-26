@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {TaskTitle} from './TaskTitle';
 import {flushSync} from 'react-dom';
 import {closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent} from '@dnd-kit/core';
 import {SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
@@ -100,7 +101,9 @@ function LinkedTasks({
 							}}
 							aria-label="Done"
 						/>
-						<span className={cn(titleClass, 'min-w-0 flex-1 truncate', done && 'text-muted-foreground line-through')}>{task.title}</span>
+						<span className={cn(titleClass, 'min-w-0 flex-1 truncate', done && 'text-muted-foreground line-through')}>
+							<TaskTitle title={task.title} />
+						</span>
 						<span className="shrink-0 text-xs text-muted-foreground">{listNames[listOf(task, today())]}</span>
 					</div>
 				);

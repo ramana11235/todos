@@ -241,6 +241,7 @@ _Avoid_: Theme
 - In a list, clicking a **Thread**'s title over its group opens it on the **Threads page**
 - In the web app, **Someday** shows each **Someday** **Thread** and **Project** as its title over a group, even with no **Tasks** under it, and **Upcoming** does the same for a **Thread** or **Project** under the day it comes back. The sidebar lists only **Active** **Projects**. The count beside a list counts only **Tasks**. The terminal task panel shows only **Tasks** and the titles of their **Threads**, because inside a **Thread** nothing shows the state of other **Threads**
 - A **Summary**, a **Thread**'s **Notes** and a **Task**'s **Notes** are written in Markdown and shown formatted
+- A **Task**'s title is one line of Markdown: links, bold, italic and code, and a bare web address is a link. The web app shows it formatted, and a link in it opens in a new tab while a click elsewhere on the title acts on the **Task**. Where Markdown cannot show, such as a notification, the title shows as its plain words, and Home draws bold, italic and a link's words underlined
 
 ### Thoughts
 

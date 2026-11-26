@@ -13,6 +13,7 @@ import type {OpenResult} from '../session/runner.js';
 import {dayName, daysLeft, deadlineName, moveName, reminderName, whenName} from '../core/words.js';
 import {applyAccentColour, colours, Logo, Shimmer} from './look.js';
 import {TextInput} from './text-input.js';
+import {plainTitle, titleParts} from '../core/title.js';
 
 export type HomeDeps = {
 	client: Client;
@@ -343,7 +344,7 @@ export function Home(deps: HomeDeps) {
 		setMode({kind: 'browse'});
 		const found = reveal(item.place ?? item.id);
 		if (item.reminder.kind === 'due') void act(() => clearReminder(item));
-		if (!found) setMessage(`${item.title} is not in a Thread, project or area, so open it in the web app`);
+		if (!found) setMessage(`${plainTitle(item.title)} is not in a Thread, project or area, so open it in the web app`);
 	};
 
 	useInput((input, key) => {
@@ -585,7 +586,7 @@ function ReminderList({items, at, today}: {items: Reminded[]; at: number; today:
 		<Box key={item.id} flexDirection="column" marginBottom={1}>
 			<Text color={colours.text} bold={i === at} wrap="truncate">
 				<Text color={colours.accent}>{i === at ? '› ' : '  '}</Text>
-				{item.title}
+				{plainTitle(item.title)}
 			</Text>
 			<Text color={colours.faint}>{`  ${item.reminder.kind === 'none' ? '' : reminderName(item.reminder.at, today)}`}</Text>
 		</Box>
@@ -615,6 +616,24 @@ export function Highlighted({text, query}: {text: string; query: string}) {
 			{text.slice(0, at)}
 			<Text color="#0b1a24" backgroundColor={colours.accent}>{text.slice(at, at + query.length)}</Text>
 			{text.slice(at + query.length)}
+		</>
+	);
+}
+
+// A Task's title as far as a terminal can show it: bold and italic as they
+// are, code in blue and a link as its words underlined, since a link cannot
+// be followed from here. While searching it shows as plain words, so the
+// match can be marked.
+export function Title({title, query}: {title: string; query: string}) {
+	const text = plainTitle(title);
+	if (query && text.toLowerCase().includes(query.toLowerCase())) return <Highlighted text={text} query={query} />;
+	return (
+		<>
+			{titleParts(title).map((part, i) => (
+				<Text key={i} bold={part.bold} italic={part.italic} underline={part.link.kind === 'to'} color={part.code ? colours.accent : undefined}>
+					{part.text}
+				</Text>
+			))}
 		</>
 	);
 }

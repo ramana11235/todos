@@ -2,6 +2,7 @@
 // every clock again when a local API starts.
 
 import type {Storage} from '../storage/storage.js';
+import {plainTitle} from './title.js';
 import {notifierThatSendsNothing, type Notifier} from './push.js';
 import {reminderAt, type Reminder, type ReminderClock, type ReminderItem} from './reminder.js';
 
@@ -22,7 +23,8 @@ export class Reminders {
 		const next = reminderAt(found.reminder, this.now());
 		if (next.kind !== 'due') return;
 		await this.save(item, next);
-		await this.notifier.notify({item, title: found.title});
+		// A notification cannot show Markdown, so it shows the title's plain words.
+		await this.notifier.notify({item, title: plainTitle(found.title)});
 	}
 
 	// Sets the clock for every Reminder still waiting, as a local Instance

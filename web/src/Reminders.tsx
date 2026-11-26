@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
+import {TaskTitle} from './TaskTitle';
 import {BellIcon, XIcon} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Calendar} from '@/components/ui/calendar';
@@ -120,7 +121,9 @@ export function Bell({items, onOpen, onClear}: {items: Reminded[]; onOpen: (item
 				else go();
 			}}
 		>
-			<span className="w-full truncate text-sm">{task.title}</span>
+			<span className="w-full truncate text-sm">
+				<TaskTitle title={task.title} links={false} />
+			</span>
 			<span className="text-xs text-muted-foreground">{reminderText(momentOf(task))}</span>
 		</button>
 	);

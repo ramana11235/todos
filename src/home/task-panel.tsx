@@ -9,7 +9,8 @@ import {belongingOrder, belongsKey, type Belonging} from '../core/project.js';
 import {dayOf, listNames, listOf, listRows, lists, type List, type Task, type TaskRow} from '../core/task.js';
 import {descendantsOf, type Thread} from '../core/thread.js';
 import {dayName} from '../core/words.js';
-import {Highlighted, hintLines, unreachable} from './home.js';
+import {hintLines, Title, unreachable} from './home.js';
+import {plainTitle} from '../core/title.js';
 import {applyAccentColour, colours} from './look.js';
 import {TextInput} from './text-input.js';
 
@@ -127,7 +128,7 @@ export function TaskPanel(deps: TaskPanelDeps) {
 	// Moves to the next Task whose title matches, in the order shown.
 	const goToMatch = (step: 1 | -1, text = query) => {
 		if (!text) return;
-		const matches = taskRows.map((task, i) => (task.title.toLowerCase().includes(text.toLowerCase()) ? i : -1)).filter(i => i >= 0);
+		const matches = taskRows.map((task, i) => (plainTitle(task.title).toLowerCase().includes(text.toLowerCase()) ? i : -1)).filter(i => i >= 0);
 		if (matches.length === 0) return setMessage(`Nothing matches “${text}”`);
 		const target = step === 1 ? matches.find(i => i > index) ?? matches[0]! : [...matches].reverse().find(i => i < index) ?? matches.at(-1)!;
 		setSelectedId(taskRows[target]!.id);
@@ -271,7 +272,7 @@ function RowView({row, today, first, selected, mode, query, onRename, onRenameCh
 		<Box justifyContent="space-between">
 			<Text wrap="truncate" color={done ? colours.dim : selected ? colours.text : colours.faint} strikethrough={done}>
 				<Text color={selected ? colours.accent : colours.dim}>{done ? '● ' : '○ '}</Text>
-				{renaming ? <TextInput value={mode.title} onChange={onRenameChange} onSubmit={onRename} /> : <Highlighted text={task.title} query={query} />}
+				{renaming ? <TextInput value={mode.title} onChange={onRenameChange} onSubmit={onRename} /> : <Title title={task.title} query={query} />}
 			</Text>
 			{/* In Upcoming the day's heading already says it. */}
 			{task.when.kind === 'on_day' && listOf(task, today) !== 'upcoming' ? <Text color={colours.dim}>{` ${dayName(task.when.day, today)}`}</Text> : null}
