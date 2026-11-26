@@ -71,6 +71,22 @@ test.describe('an open Task', () => {
 });
 
 // The phone has no Alt+C, so a button at the top of every page captures.
+test.describe("an open Task's steps", () => {
+	test('a long step wraps onto as many lines as it needs, so it shows in full', async ({page, todos, isMobile}) => {
+		const long = 'Ring the council about the parking permit for the new street and ask whether the visitor passes carry over';
+		const task = await todos.client.addTask({title: 'Sort the parking', when: {kind: 'today'}, checklist: [{title: long}]});
+		await open(page, todos, 'today');
+		const title = card(page, task.id).getByText('Sort the parking');
+		await (isMobile ? title.click() : title.dblclick());
+		await settled(page);
+		const step = card(page, task.id).getByPlaceholder('Step');
+		expect(await step.inputValue()).toBe(long);
+		const fits = await step.evaluate(el => ({lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)), hidden: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1}));
+		expect(fits.hidden).toBe(false);
+		expect(fits.lines).toBeGreaterThan(1);
+	});
+});
+
 test.describe('capture on the phone', () => {
 	test.skip(({isMobile}) => !isMobile, 'Only the phone has the button');
 

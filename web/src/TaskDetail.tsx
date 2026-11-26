@@ -3,7 +3,6 @@ import {BoxIcon, FlagIcon, ListChecksIcon, MoreHorizontalIcon, NetworkIcon, Spli
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
-import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
@@ -149,18 +148,27 @@ export function TaskDetail({
 						const isDraft = step.id === draft?.id;
 						const saved = task.checklist.filter(s => s.id !== step.id);
 						return (
-							<div key={step.id} className="flex items-center gap-2 border-b border-border/60 pb-1">
+							<div key={step.id} className="flex items-start gap-2 border-b border-border/60 pb-1">
 								<Checkbox
+									className="mt-0.5"
 									checked={step.done}
 									disabled={isDraft}
 									onCheckedChange={() => setSteps(task.checklist.map(s => (s.id === step.id ? {...s, done: !s.done} : s)))}
 									aria-label="Step done"
 								/>
-								<Input
+								{/* The whole step, wrapped onto as many lines as it needs, as the
+								    title is. It is one line of text, so a pasted line break
+								    becomes a space. */}
+								<Textarea
+									rows={1}
 									autoFocus={focus === step.id}
 									defaultValue={step.title}
 									placeholder="Step"
-									className={cn(bare, 'text-sm md:text-sm', step.done && 'text-muted-foreground line-through')}
+									className={cn(bare, 'min-h-0 resize-none text-sm md:text-sm', step.done && 'text-muted-foreground line-through')}
+									onInput={e => {
+										const el = e.currentTarget;
+										if (el.value.includes('\n')) el.value = el.value.replace(/\s*\n\s*/g, ' ');
+									}}
 									onBlur={e => {
 										const title = e.currentTarget.value.trim();
 										if (isDraft) {
@@ -171,8 +179,8 @@ export function TaskDetail({
 									}}
 									onKeyDown={e => {
 										const title = e.currentTarget.value.trim();
+										if (e.key === 'Enter') e.preventDefault();
 										if (e.key === 'Enter' && title) {
-											e.preventDefault();
 											setSteps(isDraft ? withStepAt(saved, {...step, title}, i) : task.checklist.map(s => (s.id === step.id ? {...s, title} : s)));
 											startDraft(i + 1);
 										}
