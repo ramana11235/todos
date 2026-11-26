@@ -142,6 +142,14 @@ describe("a project's or an area's page in the web app", () => {
 		expect(shownPage(pageRows(await tasks.list(), all, '2026-11-01', all))).toEqual(['## anytime ##', '-- Book a venue --', '## someday ##', 'Learn to make bread']);
 	});
 
+	it("shows a Thread's heading only where its Tasks are, not again under Anytime", async () => {
+		const party = await threads.create({title: 'Plan a party'});
+		await tasks.add({title: 'Order a cake', when: {kind: 'today'}, threadId: party.id});
+		await tasks.add({title: 'Buy a rug', when: {kind: 'someday'}});
+		const all = await threads.list();
+		expect(shownPage(pageRows(await tasks.list(), all, '2026-11-01', all))).toEqual(['## today ##', '-- Plan a party --', 'Order a cake', '## someday ##', 'Buy a rug']);
+	});
+
 	it('sinks an ended Task to the bottom of its own section', async () => {
 		const books = await tasks.add({title: 'Pack the books', when: {kind: 'today'}});
 		await tasks.add({title: 'Pack the kitchen', when: {kind: 'today'}});

@@ -57,10 +57,12 @@ const sectionOf = (task: Task, today: string): PageSection => {
 const sectionKey = (section: PageSection) => (section.kind === 'today' ? '0' : section.kind === 'anytime' ? '1' : section.kind === 'on_day' ? `2 ${section.day}` : '3');
 
 // A page's rows: a heading for each section that has something in it, and
-// under it the Tasks grouped by Thread. `open` are the page's Threads with
-// no Task here, which show under Anytime, as they are being worked on.
-// Ended Tasks sink to the bottom of their section unless they are in `stay`.
+// under it the Tasks grouped by Thread. `open` are the page's Threads; one
+// with no Task here shows under Anytime, as it is being worked on, and one
+// with Tasks shows only where they are. Ended Tasks sink to the bottom of
+// their section unless they are in `stay`.
 export function pageRows(tasks: Task[], threads: Thread[], today: string, open: Thread[] = [], stay: ReadonlySet<string> = new Set()): ({kind: 'section'; section: PageSection} | GroupRow)[] {
+	open = open.filter(thread => !tasks.some(task => task.threadId === thread.id));
 	const sections = new Map<string, {section: PageSection; tasks: Task[]}>();
 	if (open.length) sections.set('1', {section: {kind: 'anytime'}, tasks: []});
 	for (const task of [...tasks].sort((a, b) => endedLast(stay)(a, b) || a.position - b.position)) {
