@@ -11,9 +11,11 @@ import {
 	useSensors,
 	type CollisionDetection,
 	type DragEndEvent,
+	type DragMoveEvent,
 	type DragStartEvent,
 } from '@dnd-kit/core';
-import {SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
+import {SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
+import {CSS} from '@dnd-kit/utilities';
 import {ArchiveIcon, BookCheckIcon, CalendarDaysIcon, ChevronRightIcon, InboxIcon, LayersIcon, NetworkIcon, PlusIcon, SearchIcon, StarIcon, Trash2Icon, type LucideIcon} from 'lucide-react';
 import {toast} from 'sonner';
 import {cn} from '@/lib/utils';
@@ -119,8 +121,6 @@ const viewNames: Record<View, string> = {...listNames, logbook: 'Logbook', trash
 const endedViews = {logbook: 'done', trash: 'dropped'} as const;
 const showsEnded = (view: View): view is keyof typeof endedViews => view in endedViews;
 
-// Upcoming is in date order, and the Logbook and the Trash in the order Tasks ended.
-const reorderable = (view: View) => view !== 'upcoming' && !showsEnded(view) && view !== 'threads';
 
 const sectionName = (section: PageSection) => (section.kind === 'on_day' ? dayName(section.day) : listNames[section.kind]);
 
@@ -188,6 +188,17 @@ function ViewItem({view, current, count, onPick}: {view: View; current: View | '
 	);
 }
 
+// A heading in a list moves with the rows around it while a Task is dragged,
+// so the gap for the Task always opens inside one group.
+function Shift({id, children}: {id: string; children: React.ReactNode}) {
+	const {setNodeRef, transform, transition} = useSortable({id, disabled: {draggable: true, droppable: false}});
+	return (
+		<div ref={setNodeRef} style={{transform: CSS.Translate.toString(transform), transition}}>
+			{children}
+		</div>
+	);
+}
+
 export function App() {
 	useSettledMark();
 	const [tasks, setTasks] = useState<Task[]>([]);
@@ -232,7 +243,7 @@ export function App() {
 	// says.
 	const [stay, setStay] = useState<ReadonlySet<string>>(new Set());
 	// Each entry puts back one change, the latest last.
-	const undoes = useRef<[string, TaskEdit][][]>([]);
+	const undoes = useRef<(() => void)[]>([]);
 	// The Thread picked on the Threads page, kept while I visit a list.
 	const [threadId, setThreadId] = useState<string | null>(() => addressOf(window.location.hash).threadId);
 	const [opened, setOpened] = useState(() => addressOf(window.location.hash).opened);
@@ -333,6 +344,31 @@ export function App() {
 	const inUpcoming = view === 'upcoming' && shown.kind === 'none';
 	const shownTasks = rows.flatMap(r => (r.kind === 'task' ? [r.task] : []));
 	const ids = shownTasks.map(t => t.id);
+	const rowKey = (row: Row) => (row.kind === 'header' ? `h-${row.label}` : row.kind === 'belonging' ? `b-${belongsKey(row.belonging.belongs)}` : row.kind === 'thread' ? `t-${row.thread.id}` : row.task.id);
+	const sortItems = rows.map(rowKey);
+	// Each Task's group: the heading it sits under, if any.
+	const groupOf = useMemo(() => {
+		const map = new Map<string, string>();
+		let group = '';
+		for (const row of rows) {
+			if (row.kind === 'header') group = `h-${row.label}`;
+			else if (row.kind === 'belonging') group = `b-${belongsKey(row.belonging.belongs)}`;
+			else if (row.kind === 'thread') group = `t-${row.thread.id}`;
+			else map.set(row.task.id, group);
+		}
+		return map;
+	}, [rows]);
+	// The Task a drop on a heading lands beside, which gives the dropped Tasks
+	// their group. As in any sorted list, a Task carried down onto a heading
+	// lands under it, first in its group, and one carried up lands above it,
+	// last in the group before.
+	const besideHeading = (moving: string, heading: string) => {
+		const at = sortItems.indexOf(heading);
+		const others = sortItems.filter(id => id !== moving && known.current.has(id));
+		const below = others.find(id => groupOf.get(id) === heading);
+		const above = others.filter(id => sortItems.indexOf(id) < at).at(-1);
+		return {host: (sortItems.indexOf(moving) > at ? above : below) ?? below, before: below ?? null};
+	};
 	// The selected Tasks still in view, in the order they are shown.
 	const chosen = ids.filter(id => selected.includes(id));
 	// What a poll compares with, as the page now shows it. The Logbook shows
@@ -469,7 +505,10 @@ export function App() {
 	const change = (patches: [string, TaskEdit][], message?: string, undoable = true) => {
 		if (!patches.length) return;
 		const mine = patches.filter(([id]) => known.current.has(id));
-		if (undoable) undoes.current.push(mine.map(([id, patch]) => [id, reverseOf(known.current.get(id)!, patch)]));
+		if (undoable) {
+			const back = mine.map(([id, patch]): [string, TaskEdit] => [id, reverseOf(known.current.get(id)!, patch)]);
+			undoes.current.push(() => change(back, undefined, false));
+		}
 		const updated = new Map(mine.map(([id, patch]) => [id, applied(known.current.get(id)!, patch)]));
 		const swap = (t: Task) => updated.get(t.id) ?? t;
 		setTasks(ts => ts.map(swap));
@@ -504,8 +543,7 @@ export function App() {
 	};
 
 	const undo = () => {
-		const last = undoes.current.pop();
-		if (last) change(last, undefined, false);
+		undoes.current.pop()?.();
 	};
 
 	const edit = (some: string[], patch: TaskEdit, message?: string) =>
@@ -561,7 +599,10 @@ export function App() {
 		return !!one && !!other && one.threadId === other.threadId && sameBelongs(taskBelongs(one, threads), taskBelongs(other, threads));
 	};
 	// A page mixes Tasks from every list, so nothing is reordered there.
-	const sortable = shown.kind === 'none' && reorderable(view);
+	// Tasks are dragged within and between the groups of every list and
+	// page. The Logbook and the Trash are in the order Tasks ended, and the
+	// Threads page is not a list.
+	const sortable = !showsEnded(view) && view !== 'threads';
 
 	// Puts the moving Tasks, in the order shown, just before `before`, or at
 	// the end. They take over the positions the list already uses, so Tasks
@@ -852,6 +893,76 @@ export function App() {
 			void Promise.all([...changed].map(([id, position]) => client.editArea(id, {position}))).then(refresh, refresh);
 		}
 	};
+	// While a Task is held over the middle of another, `into` is that Task,
+	// which would take it as a step. Over another group, `overGroup` is it.
+	const [into, setInto] = useState<string | null>(null);
+	const [overGroup, setOverGroup] = useState<string | null>(null);
+	// Tasks made into steps here, which leave the list at once.
+	const [merged, setMerged] = useState<ReadonlySet<string>>(new Set());
+	const [merging, setMerging] = useState<{moving: string[]; into: string; lost: string[]} | null>(null);
+	const onDragMove = ({active, over}: DragMoveEvent) => {
+		if (sidebarDrag.kind !== 'none') return;
+		const target = over ? String(over.id) : '';
+		const dragged = active.rect.current.translated;
+		if (over && groupOf.size && !known.current.has(target) && /^[hbt]-/.test(target)) {
+			// Over a heading: no step, and the group the Task would land in shows.
+			setInto(null);
+			const {host} = besideHeading(String(active.id), target);
+			const group = host ? (groupOf.get(host) ?? '') : '';
+			setOverGroup(host && group !== (groupOf.get(String(active.id)) ?? '') ? group : null);
+			return;
+		}
+		if (!over || !known.current.has(target) || dragging.includes(target) || !dragged) {
+			setInto(null);
+			setOverGroup(null);
+			return;
+		}
+		const middle = dragged.top + dragged.height / 2;
+		// The middle of the Task's title line, which is 36px tall, not of its open steps.
+		const inside = Math.abs(middle - (over.rect.top + 18)) < 11;
+		setInto(inside ? target : null);
+		const group = groupOf.get(target) ?? '';
+		setOverGroup(!inside && group !== (groupOf.get(String(active.id)) ?? '') ? group : null);
+	};
+	// What a Task loses by becoming a step, which has only a title.
+	const lostBy = (t: Task) => [
+		...(t.notes.trim() ? ['its Notes'] : []),
+		...(t.when.kind === 'on_day' ? ['its date'] : []),
+		...(t.deadline.kind === 'by_day' ? ['its Deadline'] : []),
+		...(t.reminder.kind !== 'none' ? ['its Reminder'] : []),
+		...(t.checklist.length ? [`its ${t.checklist.length} steps`] : []),
+	];
+	const mergeInto = (moving: string[], target: string) => {
+		const host = known.current.get(target)!;
+		const gone = moving.map(id => known.current.get(id)!);
+		setMerged(m => new Set([...m, ...moving]));
+		setTasks(ts => ts.map(t => (t.id === target ? {...t, stepsShown: 'open', checklist: [...t.checklist, ...gone.map(g => ({id: g.id, title: g.title, done: false}))]} : t)));
+		// One at a time, so the steps land in the order the Tasks were shown.
+		// The page stays unsettled for the whole run, not each call in it.
+		const making = begin();
+		const made = gone.reduce<Promise<unknown>>((before, g) => before.then(() => client.makeStep(g.id, target)), Promise.resolve());
+		void made.finally(making);
+		// Undo makes each Task again as it was, with its own id and place, and
+		// gives the other Task back the steps and fold it had. A Reminder that
+		// already went off is set again for its moment, which saves it as due.
+		undoes.current.push(() => {
+			const undoing = begin();
+			void made
+				.catch(() => {})
+				.then(() => Promise.all(gone.map(g => client.addTask({id: g.id, title: g.title, when: g.when, threadId: g.threadId, belongs: g.belongs, deadline: g.deadline, reminder: g.reminder.kind === 'due' ? {kind: 'set', at: g.reminder.at} : g.reminder, notes: g.notes, checklist: g.checklist}).then(() => client.editTask(g.id, {position: g.position})))))
+				.then(() => client.editTask(target, {checklist: host.checklist, stepsShown: host.stepsShown}))
+				.then(() => setMerged(m => new Set([...m].filter(id => !moving.includes(id)))), () => toast('Could not undo'))
+				.then(refresh)
+				.finally(undoing);
+		});
+		undoToast(`Made ${moving.length === 1 ? `"${plainTitle(gone[0]!.title)}"` : count(moving.length)} ${moving.length === 1 ? 'a step' : 'steps'} of "${plainTitle(host.title)}"`, undo);
+		void made.then(refresh, () => {
+			setMerged(m => new Set([...m].filter(id => !moving.includes(id))));
+			toast('Could not make it a step');
+			return refresh();
+		});
+	};
+
 	const onDragStart = ({active}: DragStartEvent) => {
 		const id = String(active.id);
 		const dragged = sortableOf(id);
@@ -864,6 +975,16 @@ export function App() {
 		setOpenId(null);
 	};
 	const onDragEnd = ({active, over}: DragEndEvent) => {
+		const intoNow = into;
+		setInto(null);
+		setOverGroup(null);
+		if (intoNow && sidebarDrag.kind === 'none') {
+			const moving = dragging;
+			setDragging([]);
+			const lost = moving.flatMap(id => lostBy(known.current.get(id)!));
+			if (lost.length) return setMerging({moving, into: intoNow, lost: [...new Set(lost)]});
+			return mergeInto(moving, intoNow);
+		}
 		if (sidebarDrag.kind !== 'none') {
 			if (over) dropInSidebar(String(active.id), String(over.id));
 			return setSidebarDrag({kind: 'none'});
@@ -882,7 +1003,31 @@ export function App() {
 			else when(moving, {when: {kind: to as Place}}, false);
 			return;
 		}
-		if (!sortable || moving.includes(target) || !moving.every(id => sameGroup(id, target))) return;
+		if (!sortable || moving.includes(target)) return;
+		// Dropped on a heading, the Tasks land beside it in the group they showed in.
+		if (!known.current.has(target) && /^[hbt]-/.test(target)) {
+			const {host: beside, before} = besideHeading(String(active.id), target);
+			if (!beside) return;
+			const host = known.current.get(beside)!;
+			const sameWhen = (t: Task) => (shown.kind === 'none' && view !== 'upcoming') || JSON.stringify(t.when) === JSON.stringify(host.when);
+			edit(moving, {
+				...(moving.every(id => sameWhen(known.current.get(id)!)) ? {} : {when: host.when}),
+				...(moving.every(id => sameGroup(id, beside)) ? {} : {threadId: host.threadId, belongs: host.belongs}),
+			});
+			return reorder(moving, before);
+		}
+		// Dropped in another group, the Tasks take on what the group stands for:
+		// the target's day or list on a page or in Upcoming, and its Thread,
+		// project or area.
+		const host = known.current.get(target);
+		if (host && !moving.every(id => groupOf.get(id) === groupOf.get(target))) {
+			const sameWhen = (t: Task) => (shown.kind === 'none' && view !== 'upcoming') || JSON.stringify(t.when) === JSON.stringify(host.when);
+			const patch: TaskEdit = {
+				...(moving.every(id => sameWhen(known.current.get(id)!)) ? {} : {when: host.when}),
+				...(moving.every(id => sameGroup(id, target)) ? {} : {threadId: host.threadId, belongs: host.belongs}),
+			};
+			if (Object.keys(patch).length) edit(moving, patch);
+		}
 		// The drag has already put every row where it goes.
 		handled.current.settled = true;
 		const down = ids.indexOf(target) > ids.indexOf(String(active.id));
@@ -1096,10 +1241,22 @@ export function App() {
 	return (
 		<ProgressOf.Provider value={progressOf}>
 		<TooltipProvider>
-			<DndContext sensors={sensors} collisionDetection={collisions} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => {
+			<DndContext sensors={sensors} collisionDetection={collisions} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => {
+				setInto(null);
+				setOverGroup(null);
 				setDragging([]);
 				setSidebarDrag({kind: 'none'});
 			}}>
+				<Dialog open={merging !== null} onOpenChange={open => !open && setMerging(null)}>
+					<DialogContent className="max-w-sm">
+						<DialogTitle>Make {merging && merging.moving.length > 1 ? 'them steps' : 'it a step'}?</DialogTitle>
+						<p className="text-sm text-muted-foreground">A step has only a title, so this loses {merging?.lost.join(', ')}.</p>
+						<div className="flex justify-end gap-2">
+							<Button variant="outline" onClick={() => setMerging(null)}>Cancel</Button>
+							<Button onClick={() => (merging && mergeInto(merging.moving, merging.into), setMerging(null))}>Make a step</Button>
+						</div>
+					</DialogContent>
+				</Dialog>
 				<SidebarProvider>
 					<Sidebar escapeEndsDrag={escape.endsDrag}>
 						<SidebarHeader className="px-4 pt-5" style={away()}>
@@ -1241,22 +1398,27 @@ export function App() {
 								phone a long press drags, so there is no menu there either. */}
 								<ContextMenu disabled={showsEnded(view) || phone}>
 									<ContextMenuTrigger data-column="list" className="flex flex-col">
-										<SortableContext items={ids} strategy={verticalListSortingStrategy}>
+										<SortableContext items={sortItems} strategy={into ? () => null : verticalListSortingStrategy}>
 											{rows.map(row =>
 												row.kind === 'header' ? (
-																										<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className={cn(faintHeading, 'mt-8 mb-1 first:mt-0')}>
+													<Shift key={`h-${row.label}`} id={`h-${row.label}`}>
+													<h2 key={`h-${row.label}`} data-row={`h-${row.label}`} style={away()} className={cn(faintHeading, 'mt-8 mb-1 first:mt-0 transition-colors duration-200', overGroup === `h-${row.label}` && 'text-(--icon-bright)')}>
 														{row.label}
-														<HeadingLine />
+														<HeadingLine bright={overGroup === `h-${row.label}`} />
 													</h2>
+													</Shift>
 												) : row.kind === 'belonging' ? (
-													<BelongingHeading key={`b-${belongsKey(row.belonging.belongs)}`} row={`b-${belongsKey(row.belonging.belongs)}`} style={away()} belonging={row.belonging} underDay={row.underDay} onOpen={openPage} />
+													<Shift key={`b-${belongsKey(row.belonging.belongs)}`} id={`b-${belongsKey(row.belonging.belongs)}`}>
+													<BelongingHeading row={`b-${belongsKey(row.belonging.belongs)}`} style={away()} belonging={row.belonging} underDay={row.underDay} onOpen={openPage} bright={overGroup === `b-${belongsKey(row.belonging.belongs)}`} />
+													</Shift>
 												) : row.kind === 'thread' ? (
+													<Shift key={`t-${row.thread.id}`} id={`t-${row.thread.id}`}>
 													<h2
-														key={`t-${row.thread.id}`}
 														data-row={`t-${row.thread.id}`}
 														style={away()}
 														className={cn(
-															'mb-1 text-sm font-semibold first:mt-0',
+															'mb-1 text-sm font-semibold first:mt-0 transition-colors duration-200',
+															overGroup === `t-${row.thread.id}` && 'text-(--icon-bright)',
 															// Under a day the day's heading sets the group apart, so a Thread's
 															// heading has no line and sits closer when straight under it.
 															inUpcoming ? 'mt-6 [h2+&]:mt-3' : row.nested || shown.kind !== 'none' ? 'mt-4' : cn(faintHeading, 'mt-8'),
@@ -1268,9 +1430,10 @@ export function App() {
 															{row.thread.when.kind === 'someday' && row.thread.ended === 'not_ended' && !inUpcoming && <span className="text-xs font-normal text-muted-foreground">someday</span>}
 															<ChevronRightIcon className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100" />
 														</button>
-														{!inUpcoming && !row.nested && shown.kind === 'none' && <HeadingLine />}
+														{!inUpcoming && !row.nested && shown.kind === 'none' && <HeadingLine bright={overGroup === `t-${row.thread.id}`} />}
 													</h2>
-												) : openId === row.task.id ? (
+													</Shift>
+												) : merged.has(row.task.id) ? null : openId === row.task.id ? (
 													detail(row.task)
 												) : (
 													<TaskRow
@@ -1287,6 +1450,9 @@ export function App() {
 														onOpen={() => setOpenId(row.task.id)}
 														onTick={() => tick([row.task.id])}
 														onRename={title => rename(row.task, title)}
+														onFold={() => edit([row.task.id], {stepsShown: row.task.stepsShown === 'open' ? 'folded' : 'open'})}
+														onSteps={checklist => edit([row.task.id], {checklist})}
+														into={into === row.task.id}
 													/>
 												),
 											)}

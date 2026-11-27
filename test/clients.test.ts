@@ -37,6 +37,7 @@ const methodsLeftOut: Record<string, string> = {
 type Offered = {input: string} | {leftOut: string};
 
 const taskFields = {
+	id: {leftOut: 'Only Undo passes it, to bring back a Task made a step exactly as it was'},
 	title: {input: 'title'},
 	when: {input: 'when'},
 	threadId: {input: 'thread'},
@@ -59,6 +60,7 @@ const taskEditFields = {
 	reminder: {input: 'reminder'},
 	notes: {input: 'notes'},
 	checklist: {input: 'checklist'},
+	stepsShown: {leftOut: 'How a list shows the Task\'s steps, which I choose by folding them there; a Session shows no list'},
 	position: {leftOut: 'The number the web app sets when I drag a Task; a Session places one with position, sent as index'},
 	index: {input: 'position'},
 } satisfies Record<keyof TaskEdit, Offered>;

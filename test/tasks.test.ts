@@ -317,6 +317,54 @@ describe('Notes, a Checklist and a Deadline', () => {
 	});
 });
 
+describe("a Task's steps folded away", () => {
+	it('starts open, and folding is kept until the steps are opened again', async () => {
+		const task = await tasks.add({title: 'Pack the kitchen', checklist: [{title: 'Buy boxes'}]});
+		expect(task.stepsShown).toBe('open');
+		await tasks.edit(task.id, {stepsShown: 'folded'});
+		expect((await tasks.get(task.id)).stepsShown).toBe('folded');
+		await tasks.edit(task.id, {stepsShown: 'open'});
+		expect((await tasks.get(task.id)).stepsShown).toBe('open');
+	});
+
+	it('refuses anything but open or folded', async () => {
+		const task = await tasks.add({title: 'Pack the kitchen'});
+		await expect(tasks.edit(task.id, {stepsShown: 'hidden' as never})).rejects.toThrow(ThreadError);
+	});
+});
+
+describe('making a Task a step of another', () => {
+	it('adds its title as the last step, opens the steps, and the Task is gone', async () => {
+		const kitchen = await tasks.add({title: 'Pack the kitchen', checklist: [{title: 'Buy boxes'}]});
+		await tasks.edit(kitchen.id, {stepsShown: 'folded'});
+		const plates = await tasks.add({title: 'Wrap the plates', notes: 'The good ones first'});
+		const host = await tasks.makeStep(plates.id, kitchen.id);
+		expect(host.checklist.map(s => [s.title, s.done])).toEqual([['Buy boxes', false], ['Wrap the plates', false]]);
+		expect(host.stepsShown).toBe('open');
+		expect(await tasks.get(kitchen.id)).toEqual(host);
+		await expect(tasks.get(plates.id)).rejects.toThrow(ThreadError);
+		expect((await tasks.logbook()).map(t => t.title)).not.toContain('Wrap the plates');
+	});
+
+	it('refuses a Task made a step of itself or of an ended Task', async () => {
+		const kitchen = await tasks.add({title: 'Pack the kitchen'});
+		const plates = await tasks.add({title: 'Wrap the plates'});
+		await expect(tasks.makeStep(kitchen.id, kitchen.id)).rejects.toThrow(ThreadError);
+		await tasks.edit(kitchen.id, {ended: 'done'});
+		await expect(tasks.makeStep(plates.id, kitchen.id)).rejects.toThrow(ThreadError);
+		expect((await tasks.get(plates.id)).title).toBe('Wrap the plates');
+	});
+
+	it('can bring the Task back with its own id, as Undo does, but never over another Task', async () => {
+		const plates = await tasks.add({title: 'Wrap the plates'});
+		const kitchen = await tasks.add({title: 'Pack the kitchen'});
+		await tasks.makeStep(plates.id, kitchen.id);
+		const back = await tasks.add({id: plates.id, title: 'Wrap the plates'});
+		expect(back.id).toBe(plates.id);
+		await expect(tasks.add({id: kitchen.id, title: 'Another'})).rejects.toThrow(ThreadError);
+	});
+});
+
 describe('the fields older clients send', () => {
 	it('are refused with a word to restart, changing nothing', async () => {
 		const task = await tasks.add({title: 'Call the landlord'});

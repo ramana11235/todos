@@ -27,6 +27,8 @@ export const listNames: Record<List, string> = {
 // and until then it is in Upcoming.
 export type TaskWhen = {kind: Place} | {kind: 'on_day'; day: string};
 
+export type StepsShown = 'open' | 'folded';
+
 // A step inside a Task. It is in no list and has no Date.
 export type Step = {id: string; title: string; done: boolean};
 
@@ -45,6 +47,8 @@ export type Task = {
 	reminder: Reminder;
 	notes: string;
 	checklist: Step[];
+	// Whether its steps show under it in a list or are folded away.
+	stepsShown: StepsShown;
 	ended: Ended;
 	endedAt: string | null;
 	createdAt: string;

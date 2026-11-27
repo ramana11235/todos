@@ -105,6 +105,8 @@ export class Client {
 	editTask = (id: string, edit: TaskEdit): Promise<Task> => this.call('PATCH', `/api/tasks/${id}`, edit);
 
 	turnIntoThread = (id: string, parentId: string | null): Promise<Thread> => this.call('POST', `/api/tasks/${id}/thread`, {parentId});
+	// Makes the Task the last step of `into`, and gives back `into` as it is now.
+	makeStep = (id: string, into: string): Promise<Task> => this.call('POST', `/api/tasks/${id}/step`, {into});
 
 	reorderTask = (id: string, direction: 'up' | 'down'): Promise<void> =>
 		this.call('POST', `/api/tasks/${id}/reorder`, {direction});

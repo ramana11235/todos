@@ -108,7 +108,7 @@ An optional day by which a **Task** must be done, or a **Thread**'s whole outcom
 _Avoid_: Due date
 
 **Checklist**:
-Steps inside a **Task**, each ticked off on its own. A step is not a **Task**: it is in no list and has no **Date**.
+Steps inside a **Task**, each ticked off on its own. A step is not a **Task**: it is in no list and has no **Date**. In a list the steps show under their **Task**, where they can be ticked, until I fold them away, and the **Task** keeps them folded until I open them again.
 _Avoid_: Subtasks
 
 **Logbook**:
@@ -226,7 +226,9 @@ _Avoid_: Theme
 - An open **Task** is in exactly one of **Inbox**, **Today**, **Anytime**, **Upcoming** or **Someday**, and every place that shows the lists shows them in that order
 - A **Task** can be linked to at most one **Thread**, **Project** or **Area**, and each of them can have many **Tasks** linked to it. Being linked changes nothing else about how it behaves, beyond moving a **Task** out of the **Inbox** as the **Inbox** says; it appears in the same lists, grouped under the **Project** or **Area** it belongs to and then under its **Thread**'s title, except in **Upcoming**, which groups under the day and then the **Thread**'s title
 - A **Thread** has exactly one **Next step**, which never appears among the **Tasks** to pick from; if it should, a **Task** is added to the **Thread** by hand
-- A **Task** in any list can be turned into a new **Thread**: the **Thread** takes its title, **Notes**, **Deadline** and **When** (a **Someday** **Task** gives a **Someday** **Thread**, a **Task** in **Upcoming** a **Thread** that comes back on its **Date**, any other an **Active** one, as a **Task** in **Today** is), its checklist steps become **Tasks** linked to the **Thread**, and the **Task** itself is gone, the one way a **Task** leaves without being **Done** or **Dropped**, because everything in it now lives in the **Thread**
+- A **Task** in any list can be turned into a new **Thread**: the **Thread** takes its title, **Notes**, **Deadline** and **When** (a **Someday** **Task** gives a **Someday** **Thread**, a **Task** in **Upcoming** a **Thread** that comes back on its **Date**, any other an **Active** one, as a **Task** in **Today** is), its checklist steps become **Tasks** linked to the **Thread**, and the **Task** itself is gone, one of two ways a **Task** leaves without being **Done** or **Dropped**, because everything in it now lives in the **Thread**
+- An open **Task** dragged onto the middle of another becomes that **Task**'s last step, and the **Task** itself is gone, the other way a **Task** leaves without being **Done** or **Dropped**, because its title now lives as the step. A step has only a title, so todos asks first when its **Notes**, **Date**, **Deadline**, **Reminder** or steps would be lost, and Undo brings the **Task** back as it was
+- A **Task** dropped among the **Tasks** of another group in a list takes on what that group stands for: its **Thread**, **Project** or **Area**, and on a **Project**'s or **Area**'s page and in **Upcoming** its **When**
 - Full work with **Tasks**, such as setting a **Date** or **Deadline**, moving between lists, dropping, linking to a **Thread** and turning one into a **Thread**, happens in the web app. The task panel in the terminal stays light, so the terminal never gets a second **Home**
 
 ### The Threads page

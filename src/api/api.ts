@@ -115,6 +115,7 @@ export function createHandler(
 		// With no parent given, the Thread goes under the Thread the Task is linked to.
 		['POST', '/api/tasks/:id/thread', async ({id}, body) =>
 			tasks.turnIntoThread(id!, body.parentId === undefined ? (await tasks.get(id!)).threadId : body.parentId, threads)],
+		['POST', '/api/tasks/:id/step', async ({id}, body) => tasks.makeStep(id!, String(body.into ?? ''))],
 		['POST', '/api/tasks/:id/reorder', async ({id}, body) => {
 			await tasks.reorder(id!, body.direction === 'up' ? 'up' : 'down');
 			return {ok: true};

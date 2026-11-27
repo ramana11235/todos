@@ -1,7 +1,7 @@
 import type {Area, Belongs, InArea, Project} from '../core/project.js';
 import type {PushDevice} from '../core/push.js';
 import type {Reminder} from '../core/reminder.js';
-import type {Place, Task, TaskWhen} from '../core/task.js';
+import type {Place, StepsShown, Task, TaskWhen} from '../core/task.js';
 import type {Settings} from '../core/settings.js';
 import type {Page} from '../core/thoughts.js';
 import type {Deadline, Ended, Prompt, SessionSignal, Thread, When, WhoseMove} from '../core/thread.js';
@@ -122,19 +122,20 @@ export abstract class SqlStorage implements Storage {
 			task.reminder.kind === 'none' ? null : task.reminder.at,
 			task.notes,
 			JSON.stringify(task.checklist),
+			task.stepsShown,
 			task.ended,
 			task.endedAt,
 			task.createdAt,
 		]);
 		// SQLite needs the WHERE so that it reads ON CONFLICT as part of the INSERT.
 		await this.db.run(
-			`INSERT INTO tasks (id, title, when_kind, when_day, thread_id, belongs_kind, belongs_id, position, deadline, reminder_kind, reminder_at, notes, checklist, ended, ended_at, created_at)
+			`INSERT INTO tasks (id, title, when_kind, when_day, thread_id, belongs_kind, belongs_id, position, deadline, reminder_kind, reminder_at, notes, checklist, steps_shown, ended, ended_at, created_at)
 				SELECT ${rows[0]!.map((_, column) => `value ->> ${column}`).join(', ')} FROM json_each(?) WHERE true
 				ON CONFLICT(id) DO UPDATE SET
 					title = excluded.title, when_kind = excluded.when_kind, when_day = excluded.when_day,
 					thread_id = excluded.thread_id, belongs_kind = excluded.belongs_kind, belongs_id = excluded.belongs_id, position = excluded.position, deadline = excluded.deadline,
 					reminder_kind = excluded.reminder_kind, reminder_at = excluded.reminder_at,
-					notes = excluded.notes, checklist = excluded.checklist, ended = excluded.ended,
+					notes = excluded.notes, checklist = excluded.checklist, steps_shown = excluded.steps_shown, ended = excluded.ended,
 					ended_at = excluded.ended_at`,
 			JSON.stringify(rows),
 		);
@@ -282,6 +283,7 @@ const taskColumns: Record<Exclude<keyof Task, 'when' | 'deadline' | 'reminder' |
 	threadId: 'thread_id',
 	position: 'position',
 	notes: 'notes',
+	stepsShown: 'steps_shown',
 	ended: 'ended',
 	endedAt: 'ended_at',
 	createdAt: 'created_at',
@@ -396,6 +398,7 @@ type TaskRow = {
 	reminder_at: string | null;
 	notes: string;
 	checklist: string;
+	steps_shown: string;
 	ended: string;
 	ended_at: string | null;
 	created_at: string;
@@ -413,6 +416,7 @@ function taskFromRow(row: TaskRow): Task {
 		reminder: reminderOf(row.reminder_kind, row.reminder_at),
 		notes: row.notes,
 		checklist: JSON.parse(row.checklist),
+		stepsShown: row.steps_shown as StepsShown,
 		ended: row.ended as Ended,
 		endedAt: row.ended_at,
 		createdAt: row.created_at,

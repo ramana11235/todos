@@ -6,7 +6,7 @@ import type {Storage} from '../storage/storage.js';
 import type {Belongs} from './project.js';
 import {clockThatNeverGoesOff, reminderAfter, reminderAt, requireReminder, wake, type Reminder, type ReminderClock} from './reminder.js';
 import {requireBelongs} from './projects.js';
-import {dayOf, isDay, listOf, places, whenAfter, type Place, type Step, type Task, type TaskWhen} from './task.js';
+import {dayOf, isDay, listOf, places, whenAfter, type Place, type Step, type StepsShown, type Task, type TaskWhen} from './task.js';
 import type {Deadline, Ended, Thread} from './thread.js';
 import {changedFields, refuseOldFields, requireDeadline, requireEnded, ThreadError, type Threads} from './threads.js';
 
@@ -15,6 +15,9 @@ import {changedFields, refuseOldFields, requireDeadline, requireEnded, ThreadErr
 export type StepEdit = {id?: string; title: string; done?: boolean};
 
 export type NewTask = {
+	// Given only to bring back a Task exactly as it was, such as on Undo
+	// after it was made a step; otherwise the API makes one.
+	id?: string;
 	title: string;
 	when?: TaskWhen;
 	threadId?: string | null;
@@ -45,6 +48,8 @@ export type TaskEdit = {
 	notes?: string;
 	// The whole Checklist, which replaces the one there.
 	checklist?: StepEdit[];
+	// "open" or "folded": whether its steps show under it in a list.
+	stepsShown?: StepsShown;
 	// Where it sits among the Tasks of its list, the lowest first.
 	position?: number;
 	// Its place among the Tasks of its list and Thread, 0 for first, which
@@ -77,10 +82,12 @@ export class Tasks {
 
 	async add(newTask: NewTask): Promise<Task> {
 		refuseOldFields(newTask, oldFields);
-		const {title, when = {kind: 'inbox'}, threadId = null, belongs = {kind: 'none'}, notes = '', deadline = {kind: 'none'}, reminder = {kind: 'none'}, checklist = [], index, after = null} = newTask;
+		const {id, title, when = {kind: 'inbox'}, threadId = null, belongs = {kind: 'none'}, notes = '', deadline = {kind: 'none'}, reminder = {kind: 'none'}, checklist = [], index, after = null} = newTask;
 		const all = await this.storage.listTasks();
+		if (id !== undefined && (typeof id !== 'string' || !id)) throw new ThreadError('invalid', 'An id is a string');
+		if (id !== undefined && all.some(t => t.id === id)) throw new ThreadError('invalid', `There is already a Task ${id}`);
 		const task: Task = {
-			id: randomUUID(),
+			id: id ?? randomUUID(),
 			title: requireTitle(title),
 			when: requireWhen(when),
 			threadId,
@@ -90,6 +97,7 @@ export class Tasks {
 			reminder: reminderAt(requireReminder(reminder), this.now()),
 			notes: String(notes),
 			checklist: requireChecklist(checklist),
+			stepsShown: 'open',
 			ended: 'not_ended',
 			endedAt: null,
 			createdAt: this.now().toISOString(),
@@ -128,6 +136,7 @@ export class Tasks {
 		next.reminder = reminderAfter(task.reminder, edit.reminder, next.ended, this.now());
 		if (edit.notes !== undefined) next.notes = String(edit.notes);
 		if (edit.checklist !== undefined) next.checklist = requireChecklist(edit.checklist);
+		if (edit.stepsShown !== undefined) next.stepsShown = requireStepsShown(edit.stepsShown);
 		if (edit.position !== undefined) {
 			if (typeof edit.position !== 'number' || !Number.isFinite(edit.position)) throw new ThreadError('invalid', 'A position must be a number');
 			next.position = edit.position;
@@ -184,6 +193,7 @@ export class Tasks {
 			reminder: {kind: 'none'},
 			notes: '',
 			checklist: [],
+			stepsShown: 'open',
 			ended: step.done ? 'done' : 'not_ended',
 			endedAt: step.done ? this.now().toISOString() : null,
 			createdAt: this.now().toISOString(),
@@ -191,6 +201,22 @@ export class Tasks {
 		await this.storage.deleteTask(task.id);
 		await this.clock.clear({kind: 'task', id: task.id});
 		return thread;
+	}
+
+	// Makes an open Task the last step of another open one, which opens its
+	// steps so the new one shows. A step has only a title, so the Task's
+	// other details go with it, and the Task itself is gone (CONTEXT.md).
+	// The step is saved before the Task goes, so a failure part way leaves
+	// both rather than losing the Task.
+	async makeStep(id: string, into: string): Promise<Task> {
+		if (id === into) throw new ThreadError('invalid', 'A Task cannot be a step of itself');
+		const [task, host] = [await this.get(id), await this.get(into)];
+		if (task.ended !== 'not_ended' || host.ended !== 'not_ended') throw new ThreadError('invalid', 'Only an open Task can be made a step of another open one');
+		const next: Task = {...host, checklist: [...host.checklist, {id: randomUUID(), title: task.title, done: false}], stepsShown: 'open'};
+		await this.storage.updateTask(host.id, changedFields(host, next));
+		await this.storage.deleteTask(task.id);
+		await this.clock.clear({kind: 'task', id: task.id});
+		return next;
 	}
 
 	// Moves a Task one step within its group. Upcoming is in date order, so
@@ -246,6 +272,11 @@ export class Tasks {
 
 function refuseTwoLinks(threadId: string | null, belongs: Belongs): void {
 	if (threadId && belongs.kind !== 'none') throw new ThreadError('invalid', 'A Task links to one Thread, project or area at most');
+}
+
+function requireStepsShown(shown: unknown): StepsShown {
+	if (shown !== 'open' && shown !== 'folded') throw new ThreadError('invalid', 'Steps are shown "open" or "folded"');
+	return shown;
 }
 
 function requireChecklist(checklist: unknown): Step[] {

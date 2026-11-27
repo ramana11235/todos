@@ -140,23 +140,23 @@ export function sortableOf(sortable: string): {kind: SortableKind; id: string} |
 // a faint line running on from the middle of the words, so it sorts the
 // list without drawing the eye away from what is in it.
 export const faintHeading = 'flex items-center gap-3 pb-1 text-sm font-semibold text-foreground/40';
-export const HeadingLine = () => <span className="h-px flex-1 bg-foreground/10" />;
+export const HeadingLine = ({bright = false}: {bright?: boolean}) => <span className={cn('h-px flex-1 transition-colors duration-200', bright ? 'bg-(--icon-bright)/70' : 'bg-foreground/10')} />;
 
 // A heading over the Tasks of one project or area in a list, naming the
 // area before the project. It opens that page. Under a day in Upcoming, as a
 // project coming back that day, it is set like a Thread's heading there.
-export function BelongingHeading({belonging, row, style, underDay = false, onOpen}: {belonging: Belonging; row: string; style: CSSProperties; underDay?: boolean; onOpen: (page: Page) => void}) {
+export function BelongingHeading({belonging, row, style, underDay = false, onOpen, bright = false}: {belonging: Belonging; row: string; style: CSSProperties; underDay?: boolean; onOpen: (page: Page) => void; bright?: boolean}) {
 	const {belongs, path, ended} = belonging;
 	if (belongs.kind === 'none') return null;
 	return (
-		<h2 data-row={row} style={style} className={cn('mb-1 first:mt-0', underDay ? 'mt-6 text-sm font-semibold [h2+&]:mt-3' : cn(faintHeading, 'mt-8'))}>
+		<h2 data-row={row} style={style} className={cn('mb-1 first:mt-0', underDay ? 'mt-6 text-sm font-semibold [h2+&]:mt-3' : cn(faintHeading, 'mt-8 transition-colors duration-200', bright && 'text-(--icon-bright)'))}>
 			<button className={cn('flex items-center gap-2', underDay ? 'hover:text-(--icon-bright)' : 'hover:text-foreground')} onClick={() => onOpen(belongs)}>
 				<PageIcon page={belongs} className="size-4" />
 				{path.length > 1 && <span className={cn('font-normal', underDay && 'text-muted-foreground')}>{path[0]} ›</span>}
 				<span className={cn(ended !== 'not_ended' && 'line-through', ended !== 'not_ended' && underDay && 'text-muted-foreground')}>{path.at(-1)}</span>
 				{ended !== 'not_ended' && <span className="text-xs font-normal text-muted-foreground">{ended}</span>}
 			</button>
-			{!underDay && <HeadingLine />}
+			{!underDay && <HeadingLine bright={bright} />}
 		</h2>
 	);
 }
