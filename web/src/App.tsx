@@ -900,29 +900,31 @@ export function App() {
 	// Tasks made into steps here, which leave the list at once.
 	const [merged, setMerged] = useState<ReadonlySet<string>>(new Set());
 	const [merging, setMerging] = useState<{moving: string[]; into: string; lost: string[]} | null>(null);
-	const onDragMove = ({active, over}: DragMoveEvent) => {
-		if (sidebarDrag.kind !== 'none') return;
+	// Where a held Task would go, worked out from the drag library's own
+	// event, so the drop never depends on the last move having been drawn.
+	const aimOf = ({active, over}: DragMoveEvent | DragEndEvent): {into: string | null; overGroup: string | null} => {
+		const none = {into: null, overGroup: null};
+		if (sidebarDrag.kind !== 'none') return none;
 		const target = over ? String(over.id) : '';
 		const dragged = active.rect.current.translated;
+		const own = groupOf.get(String(active.id)) ?? '';
 		if (over && groupOf.size && !known.current.has(target) && /^[hbt]-/.test(target)) {
 			// Over a heading: no step, and the group the Task would land in shows.
-			setInto(null);
 			const {host} = besideHeading(String(active.id), target);
 			const group = host ? (groupOf.get(host) ?? '') : '';
-			setOverGroup(host && group !== (groupOf.get(String(active.id)) ?? '') ? group : null);
-			return;
+			return {into: null, overGroup: host && group !== own ? group : null};
 		}
-		if (!over || !known.current.has(target) || dragging.includes(target) || !dragged) {
-			setInto(null);
-			setOverGroup(null);
-			return;
-		}
+		if (!over || !known.current.has(target) || dragging.includes(target) || !dragged) return none;
 		const middle = dragged.top + dragged.height / 2;
 		// The middle of the Task's title line, which is 36px tall, not of its open steps.
 		const inside = Math.abs(middle - (over.rect.top + 18)) < 11;
-		setInto(inside ? target : null);
 		const group = groupOf.get(target) ?? '';
-		setOverGroup(!inside && group !== (groupOf.get(String(active.id)) ?? '') ? group : null);
+		return {into: inside ? target : null, overGroup: !inside && group !== own ? group : null};
+	};
+	const onDragMove = (event: DragMoveEvent) => {
+		const aim = aimOf(event);
+		setInto(aim.into);
+		setOverGroup(aim.overGroup);
 	};
 	// What a Task loses by becoming a step, which has only a title.
 	const lostBy = (t: Task) => [
@@ -974,16 +976,17 @@ export function App() {
 		if (!chosen.includes(id)) setSelected([id]);
 		setOpenId(null);
 	};
-	const onDragEnd = ({active, over}: DragEndEvent) => {
-		const intoNow = into;
+	const onDragEnd = (event: DragEndEvent) => {
+		const {active, over} = event;
+		const stepOf = aimOf(event).into;
 		setInto(null);
 		setOverGroup(null);
-		if (intoNow && sidebarDrag.kind === 'none') {
+		if (stepOf && sidebarDrag.kind === 'none') {
 			const moving = dragging;
 			setDragging([]);
 			const lost = moving.flatMap(id => lostBy(known.current.get(id)!));
-			if (lost.length) return setMerging({moving, into: intoNow, lost: [...new Set(lost)]});
-			return mergeInto(moving, intoNow);
+			if (lost.length) return setMerging({moving, into: stepOf, lost: [...new Set(lost)]});
+			return mergeInto(moving, stepOf);
 		}
 		if (sidebarDrag.kind !== 'none') {
 			if (over) dropInSidebar(String(active.id), String(over.id));
